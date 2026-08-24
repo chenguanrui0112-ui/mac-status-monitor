@@ -24,7 +24,7 @@ struct AppModelLifecycleTests {
         #expect(weakModel.value == nil)
     }
 
-    @Test("Settings and hidden panels stop all dashboard work")
+    @Test("Settings pause work while hidden panels retain metric history")
     @MainActor
     func settingsAndHiddenPanelsStopWork() async {
         let spy = LifecycleSpy()
