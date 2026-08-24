@@ -5,9 +5,9 @@ import Testing
 
 @Suite("App model lifecycle", .serialized)
 struct AppModelLifecycleTests {
-    @Test("Initialization is passive")
+    @Test("Initialization starts low-frequency metric history")
     @MainActor
-    func initializationIsPassive() async {
+    func initializationStartsMetricHistory() async {
         let spy = LifecycleSpy()
         let harness = LifecycleHarness()
         var model: AppModel? = AppModel(
@@ -15,10 +15,7 @@ struct AppModelLifecycleTests {
         )
         let weakModel = WeakModelBox(model)
 
-        await Task.yield()
-
-        let started = await spy.totalStarts()
-        #expect(started == 0)
+        #expect(await eventually { await spy.totalStarts() >= 1 })
         #expect(harness.workspaceInstallCount == 0)
         #expect(harness.launchAtLoginCallCount == 0)
 
@@ -38,8 +35,6 @@ struct AppModelLifecycleTests {
         model.panelDidAppear()
         await Task.yield()
 
-        var started = await spy.totalStarts()
-        #expect(started == 0)
         #expect(harness.workspaceInstallCount == 1)
 
         model.showsSettings = false
@@ -52,13 +47,10 @@ struct AppModelLifecycleTests {
         #expect(await eventually { await spy.allStarted(atLeast: 2) })
 
         model.panelDidDisappear()
-        #expect(await eventually { await spy.allCancelled(atLeast: 2) })
-
-        started = await spy.totalStarts()
-        await Task.yield()
-        #expect(await spy.totalStarts() == started)
+        #expect(await eventually { await spy.allPanelTasksCancelled(atLeast: 2) })
 
         await model.shutdown()
+        #expect(await eventually { await spy.allCancelled(atLeast: 2) })
     }
 
     @Test("System sleep stops work and wake restarts it")
@@ -196,6 +188,12 @@ private actor LifecycleSpy {
                 && (work != .metrics || metricStops >= expected)
         }
     }
+
+    func allPanelTasksCancelled(atLeast expected: Int) -> Bool {
+        [DashboardWork.airPods, .codexQuota, .youTuQuota, .todos].allSatisfy {
+            cancellations[$0, default: 0] >= expected
+        }
+    }
 }
 
 @MainActor
@@ -216,7 +214,12 @@ private final class LifecycleHarness {
                     await spy.startMetrics()
                 },
                 snapshot: { _ in
-                    nil
+                    SystemMetricsSnapshot(
+                        cpu: CPUMetrics(user: 10, system: 5, idle: 85),
+                        gpu: GPUMetrics(device: 20, renderer: 20, tiler: 10, isAvailable: true),
+                        uptime: 120,
+                        temperature: TemperatureMetrics(celsius: 45, status: .nominal)
+                    )
                 },
                 stop: { _ in
                     await spy.stopMetrics()

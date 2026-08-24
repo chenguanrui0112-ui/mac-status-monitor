@@ -32,12 +32,21 @@ final class AppModel: ObservableObject {
     private var metricsSession: UInt64 = 0
     private var workspaceObservation: WorkspaceObservation?
 
+    private var shouldSampleMetrics: Bool {
+        !isShutdown && !systemIsSleeping && !showsSettings
+    }
+
+    private var metricsSamplingInterval: UInt64 {
+        panelIsVisible && !showsSettings ? 1_000_000_000 : 5_000_000_000
+    }
+
     init(
         dependencies: AppDependencies = .live,
         metricsStore: MetricsStore? = nil
     ) {
         self.dependencies = dependencies
         self.metricsStore = metricsStore ?? MetricsStore()
+        startMetricsSampling()
     }
 
     deinit {
@@ -54,6 +63,7 @@ final class AppModel: ObservableObject {
         panelIsVisible = true
         installWorkspaceObserversIfNeeded()
         configureDefaultLaunchAtLoginIfNeeded()
+        restartMetricsSampling()
         reconcilePanelWork()
     }
 
@@ -64,7 +74,6 @@ final class AppModel: ObservableObject {
     }
 
     private func stopPanelWork() {
-        stopMetricsSampling()
         airPodsTask?.cancel()
         airPodsTask = nil
         codexTask?.cancel()
@@ -157,6 +166,7 @@ final class AppModel: ObservableObject {
         guard !isShutdown else { return }
         isShutdown = true
         stopPanelWork()
+        stopMetricsSampling()
         workspaceObservation?.cancel()
         workspaceObservation = nil
         await dependencies.metrics.shutdown()
@@ -167,8 +177,13 @@ final class AppModel: ObservableObject {
     }
 
     private func reconcilePanelWork() {
-        if shouldRunPanelWork {
+        if shouldSampleMetrics {
             startMetricsSampling()
+        } else {
+            stopMetricsSampling()
+        }
+
+        if shouldRunPanelWork {
             startAirPodsSampling()
             refreshCodexIfNeeded()
             refreshYouTuIfNeeded()
@@ -179,7 +194,7 @@ final class AppModel: ObservableObject {
     }
 
     private func startMetricsSampling() {
-        guard shouldRunPanelWork, metricsTask == nil else { return }
+        guard shouldSampleMetrics, metricsTask == nil else { return }
 
         metricsSession &+= 1
         let session = metricsSession
@@ -191,19 +206,19 @@ final class AppModel: ObservableObject {
             guard await client.start(session) else { return }
 
             while !Task.isCancelled {
-                do {
-                    try await sleep(1_000_000_000)
-                } catch {
-                    break
-                }
-
-                guard !Task.isCancelled,
-                      let snapshot = await client.snapshot(session),
+                guard let snapshot = await client.snapshot(session),
                       !Task.isCancelled else {
                     break
                 }
                 guard self != nil else { break }
                 self?.metricsStore.apply(snapshot, at: now())
+
+                do {
+                    let interval = self?.metricsSamplingInterval ?? 5_000_000_000
+                    try await sleep(interval)
+                } catch {
+                    break
+                }
             }
 
             await client.stop(session)
@@ -214,6 +229,11 @@ final class AppModel: ObservableObject {
         let task = metricsTask
         metricsTask = nil
         task?.cancel()
+    }
+
+    private func restartMetricsSampling() {
+        stopMetricsSampling()
+        startMetricsSampling()
     }
 
     private func startAirPodsSampling() {
