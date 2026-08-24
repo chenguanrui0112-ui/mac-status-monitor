@@ -31,7 +31,7 @@ struct MetricChart: View {
     }
 
     private func drawCPU(in context: inout GraphicsContext, size: CGSize) {
-        drawSoftTrend(
+        drawTrend(
             values: points.map { $0.primary + $0.secondary },
             color: cpuColor,
             in: &context,
@@ -40,7 +40,7 @@ struct MetricChart: View {
     }
 
     private func drawGPU(in context: inout GraphicsContext, size: CGSize) {
-        drawSoftTrend(
+        drawTrend(
             values: points.map(\.primary),
             color: gpuColor,
             in: &context,
@@ -57,14 +57,14 @@ struct MetricChart: View {
         height * (1 - CGFloat(min(100, max(0, value))) / 100)
     }
 
-    private func drawSoftTrend(
+    private func drawTrend(
         values: [Double],
         color: Color,
         in context: inout GraphicsContext,
         size: CGSize
     ) {
         guard !values.isEmpty else { return }
-        let line = smoothLinePath(values: values, size: size)
+        let line = linePath(values: values, size: size)
         var area = line
         area.addLine(to: CGPoint(x: size.width, y: size.height))
         area.addLine(to: CGPoint(x: 0, y: size.height))
@@ -77,7 +77,7 @@ struct MetricChart: View {
         )
     }
 
-    private func smoothLinePath(values: [Double], size: CGSize) -> Path {
+    private func linePath(values: [Double], size: CGSize) -> Path {
         let positions = values.enumerated().map { index, value in
             CGPoint(
                 x: xPosition(index: index, count: values.count, width: size.width),
@@ -87,19 +87,8 @@ struct MetricChart: View {
         var path = Path()
         guard let first = positions.first else { return path }
         path.move(to: first)
-        guard positions.count > 1 else { return path }
-
-        for index in 1..<positions.count {
-            let previous = positions[index - 1]
-            let current = positions[index]
-            let midpoint = CGPoint(
-                x: (previous.x + current.x) / 2,
-                y: (previous.y + current.y) / 2
-            )
-            path.addQuadCurve(to: midpoint, control: previous)
-        }
-        if let last = positions.last {
-            path.addLine(to: last)
+        for position in positions.dropFirst() {
+            path.addLine(to: position)
         }
         return path
     }
