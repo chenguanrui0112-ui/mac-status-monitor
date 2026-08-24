@@ -10,9 +10,9 @@ struct MetricsViewState: Sendable {
     var gpuHistory: [MetricPoint] = []
 }
 
-/// Isolates the one-hertz metrics invalidation boundary from the rest of the
-/// dashboard. Quota, Todo, AirPods, and settings views no longer refresh just
-/// because a new CPU sample arrived.
+/// Isolates the metrics invalidation boundary from the rest of the dashboard.
+/// Quota, Todo, AirPods, and settings views no longer refresh just because a
+/// new CPU sample arrived.
 @MainActor
 final class MetricsStore: ObservableObject {
     @Published private(set) var state = MetricsViewState()
