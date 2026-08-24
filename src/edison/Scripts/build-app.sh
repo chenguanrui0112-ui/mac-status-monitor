@@ -94,6 +94,9 @@ rm -rf "$app_path"
 # verification, so the deliverable is normalized after the copy.
 /usr/bin/xattr -cr "$app_path" 2>/dev/null || true
 /usr/bin/codesign --force --deep --sign - "$app_path"
+# The sync service can reattach Finder metadata while codesign is running.
+# Clear it once more immediately before the strict verification.
+/usr/bin/xattr -cr "$app_path" 2>/dev/null || true
 /usr/bin/codesign --verify --deep --strict --verbose=2 "$app_path"
 
 echo "$app_path"
