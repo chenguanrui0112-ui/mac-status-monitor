@@ -3,7 +3,7 @@ import SwiftUI
 
 struct JerseyMenuBarIcon: View {
     var body: some View {
-        Image(nsImage: JerseyMenuBarIconImage.image)
+        Image(nsImage: EdisonImages.menuBarMark)
             .frame(width: 22, height: 18)
             .fixedSize()
     }
@@ -13,30 +13,16 @@ struct EdisonMarkView: View {
     var useWhite: Bool = false
 
     var body: some View {
-        let resource = useWhite ? "menubar-mark" : "edison-mark-black"
-        if let url = EdisonResources.url(forResource: resource, withExtension: "png"),
-           let image = NSImage(contentsOf: url) {
+        if let image = useWhite ? EdisonImages.markWhite : EdisonImages.markBlack {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
         } else {
-            Image(nsImage: JerseyMenuBarIconImage.image)
+            Image(nsImage: EdisonImages.menuBarMark)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
         }
     }
-}
-
-private enum JerseyMenuBarIconImage {
-    static let image: NSImage = {
-        guard let url = EdisonResources.url(forResource: "menubar-mark", withExtension: "png"),
-              let image = NSImage(contentsOf: url) else {
-            return NSImage(size: NSSize(width: 22, height: 18))
-        }
-        image.size = NSSize(width: 22, height: 18)
-        image.isTemplate = true
-        return image
-    }()
 }
 
 /// The executable is assembled into a standalone `.app` by `build-app.sh`.
@@ -44,12 +30,40 @@ private enum JerseyMenuBarIconImage {
 /// layout and traps if that bundle cannot be created during a cold launch.
 /// Resolve the resource bundle from the app package instead, matching the
 /// layout copied by the packaging script.
-private enum EdisonResources {
+enum EdisonResources {
     static func url(forResource name: String, withExtension fileExtension: String) -> URL? {
         Bundle.main.resourceURL?
             .appendingPathComponent("edison_EdisonApp.bundle", isDirectory: true)
             .appendingPathComponent(name)
             .appendingPathExtension(fileExtension)
+    }
+}
+
+/// Decodes bundled bitmaps once. SwiftUI bodies only reuse these cached images,
+/// avoiding repeated disk reads during the one-hertz dashboard refresh.
+enum EdisonImages {
+    static let markBlack = load("edison-mark-black")
+    static let markWhite = load("menubar-mark")
+    static let airPodsLeft = load("left", isTemplate: true)
+    static let airPodsRight = load("right", isTemplate: true)
+    static let airPodsCase = load("case", isTemplate: true)
+
+    static let menuBarMark: NSImage = {
+        guard let image = markWhite?.copy() as? NSImage else {
+            return NSImage(size: NSSize(width: 22, height: 18))
+        }
+        image.size = NSSize(width: 22, height: 18)
+        image.isTemplate = true
+        return image
+    }()
+
+    private static func load(_ name: String, isTemplate: Bool = false) -> NSImage? {
+        guard let url = EdisonResources.url(forResource: name, withExtension: "png"),
+              let image = NSImage(contentsOf: url) else {
+            return nil
+        }
+        image.isTemplate = isTemplate
+        return image
     }
 }
 

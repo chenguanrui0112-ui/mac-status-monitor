@@ -1,0 +1,51 @@
+name: Validate tag
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Test and build
+    runs-on: macos-26
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Validate version metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          info_plist="src/edison/Resources/Info.plist"
+          marketing_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$info_plist")"
+          build_number="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$info_plist")"
+
+          if [[ ! "$build_number" =~ ^[1-9][0-9]*$ ]]; then
+            echo "CFBundleVersion must be a positive integer, got: $build_number" >&2
+            exit 1
+          fi
+
+          if [[ "${GITHUB_REF_TYPE:-}" == "tag" && "$GITHUB_REF_NAME" != "v$marketing_version" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match bundle version v$marketing_version" >&2
+            exit 1
+          fi
+
+          echo "Validating edison $marketing_version ($build_number)"
+
+      - name: Run unit tests
+        run: swift test --package-path src/edison
+
+      - name: Compile diagnostic probes
+        run: sh src/edison/Scripts/check-probes.sh
+
+      - name: Build release executable
+        run: swift build --package-path src/edison --configuration release

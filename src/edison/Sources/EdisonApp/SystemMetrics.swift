@@ -9,11 +9,58 @@ struct SystemMetricsSnapshot: Equatable, Sendable {
     let temperature: TemperatureMetrics
 }
 
-/// Synchronous system sampling intended to be owned and called by `AppModel`.
+/// Serializes all access to the stateful Mach/IOKit/HID provider away from the
+/// main actor. Session identifiers keep a cancelled sampling task from pausing
+/// a newer task that has already started.
+actor MetricsSampler {
+    private var provider: SystemMetricsProvider?
+    private var latestSession: UInt64 = 0
+    private var activeSession: UInt64?
+    private var isShutdown = false
+
+    @discardableResult
+    func start(session: UInt64) -> Bool {
+        guard !isShutdown else { return false }
+        if provider == nil {
+            // Construction loads and discovers HID resources, so keep it on
+            // this actor's executor rather than AppModel's main-actor init.
+            provider = SystemMetricsProvider()
+        }
+        guard let provider else { return false }
+        guard session >= latestSession else { return false }
+        guard activeSession != session else { return true }
+
+        latestSession = session
+        activeSession = session
+        provider.resume()
+        return true
+    }
+
+    func snapshot(session: UInt64) -> SystemMetricsSnapshot? {
+        guard activeSession == session, let provider else { return nil }
+        return provider.readSnapshot()
+    }
+
+    func stop(session: UInt64) {
+        guard activeSession == session, let provider else { return }
+        activeSession = nil
+        provider.pause()
+    }
+
+    /// Permanently releases cached IOKit/HID resources. App shutdown is the
+    /// only caller; a fresh sampler is required after this point.
+    func shutdown() {
+        isShutdown = true
+        activeSession = nil
+        provider?.pause()
+        provider = nil
+    }
+}
+
+/// Synchronous system sampling owned exclusively by `MetricsSampler`.
 ///
 /// The provider keeps the previous Mach CPU counters and the IOKit/HID handles
 /// alive between samples, so a one-hertz UI refresh does not recreate them.
-@MainActor
 final class SystemMetricsProvider {
     private var previousCPUTicks: CPUTicks?
     private var lastCPU = CPUMetrics()
@@ -116,6 +163,13 @@ final class SystemMetricsProvider {
         let expectedCount = MemoryLayout<host_cpu_load_info_data_t>.stride
             / MemoryLayout<integer_t>.stride
         var count = mach_msg_type_number_t(expectedCount)
+        let hostPort = mach_host_self()
+        defer {
+            // mach_host_self() returns a send right with an incremented user
+            // reference. Balance every sample instead of leaking one right per
+            // CPU read for the lifetime of the menu-bar app.
+            _ = mach_port_deallocate(mach_task_self_, hostPort)
+        }
 
         let result = withUnsafeMutablePointer(to: &load) { pointer in
             pointer.withMemoryRebound(
@@ -123,7 +177,7 @@ final class SystemMetricsProvider {
                 capacity: expectedCount
             ) { reboundPointer in
                 host_statistics(
-                    mach_host_self(),
+                    hostPort,
                     HOST_CPU_LOAD_INFO,
                     reboundPointer,
                     &count

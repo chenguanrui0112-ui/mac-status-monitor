@@ -139,7 +139,7 @@ private final class CodexQuotaQuery: @unchecked Sendable {
                         "clientInfo": [
                             "name": "edison_mac_status",
                             "title": "edison",
-                            "version": "0.1.0"
+                            "version": AppVersion.current.clientVersion
                         ]
                     ]
                 ],
@@ -182,7 +182,7 @@ private final class CodexQuotaQuery: @unchecked Sendable {
                 return CodexQuotaSnapshot(message: "Codex 用量暂不可用")
             }
 
-            let windows = parseWindows(limitsResponse)
+            let windows = CodexRateLimitParser().parse(limitsResponse)
             guard !windows.isEmpty else {
                 return CodexQuotaSnapshot(message: "账号未返回额度窗口")
             }
@@ -254,13 +254,15 @@ private final class CodexQuotaQuery: @unchecked Sendable {
         }
         return type == "chatgpt" || type == "chatgptAuthTokens" || type == "agentIdentity" || type == "personalAccessToken"
     }
+}
 
-    private func parseWindows(_ response: [String: Any]) -> [CodexQuotaWindow] {
+struct CodexRateLimitParser {
+    func parse(_ response: [String: Any]) -> [CodexQuotaWindow] {
         guard let result = response["result"] as? [String: Any] else { return [] }
 
         var buckets: [(String, [String: Any])] = []
         if let byIdentifier = result["rateLimitsByLimitId"] as? [String: Any] {
-            for key in byIdentifier.keys.sorted() where key.lowercased().contains("codex") {
+            for key in byIdentifier.keys.sorted() where key.lowercased().hasPrefix("codex") {
                 if let bucket = byIdentifier[key] as? [String: Any] {
                     buckets.append((key, bucket))
                 }

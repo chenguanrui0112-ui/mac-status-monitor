@@ -1,16 +1,9 @@
-import AppKit
 import Foundation
-import ServiceManagement
 import SwiftUI
 
 @MainActor
 final class AppModel: ObservableObject {
-    @Published private(set) var cpu = CPUMetrics()
-    @Published private(set) var gpu = GPUMetrics()
-    @Published private(set) var temperature = TemperatureMetrics(celsius: nil)
-    @Published private(set) var uptime: TimeInterval = 0
-    @Published private(set) var cpuHistory: [MetricPoint] = []
-    @Published private(set) var gpuHistory: [MetricPoint] = []
+    let metricsStore: MetricsStore
     @Published private(set) var airPods = AirPodsSnapshot(message: "等待连接 AirPods")
     @Published private(set) var codexQuota = CodexQuotaSnapshot(message: "尚未刷新")
     @Published private(set) var youTuQuota = YouTuQuotaSnapshot(message: "尚未刷新")
@@ -20,74 +13,80 @@ final class AppModel: ObservableObject {
     @Published private(set) var isWorkingOnTodos = false
     @Published private(set) var launchAtLoginEnabled = false
     @Published private(set) var launchAtLoginMessage: String?
-    @Published var showsSettings = false
+    @Published var showsSettings = false {
+        didSet {
+            guard oldValue != showsSettings else { return }
+            reconcilePanelWork()
+        }
+    }
 
-    private let metricsProvider = SystemMetricsProvider()
-    private let airPodsProvider = AirPodsProvider()
-    private let codexProvider = CodexQuotaProvider()
-    private let youTuProvider = YouTuQuotaProvider()
-    private let todoProvider = TodoProvider()
+    private let dependencies: AppDependencies
     private var metricsTask: Task<Void, Never>?
     private var airPodsTask: Task<Void, Never>?
     private var codexTask: Task<Void, Never>?
     private var youTuTask: Task<Void, Never>?
     private var todoTask: Task<Void, Never>?
     private var panelIsVisible = false
-    private var workspaceObservers: [NSObjectProtocol] = []
+    private var systemIsSleeping = false
+    private var isShutdown = false
+    private var metricsSession: UInt64 = 0
+    private var workspaceObservation: WorkspaceObservation?
 
-    init() {
-        updateLaunchAtLoginStatus()
-        installWorkspaceObservers()
-        // Keep a real rolling history while the menu-bar app is running, so
-        // opening the panel never begins with an empty chart.
-        startMetricsSampling()
+    init(
+        dependencies: AppDependencies = .live,
+        metricsStore: MetricsStore? = nil
+    ) {
+        self.dependencies = dependencies
+        self.metricsStore = metricsStore ?? MetricsStore()
     }
 
     deinit {
-        let center = NSWorkspace.shared.notificationCenter
-        for observer in workspaceObservers {
-            center.removeObserver(observer)
-        }
+        metricsTask?.cancel()
+        airPodsTask?.cancel()
+        codexTask?.cancel()
+        youTuTask?.cancel()
+        todoTask?.cancel()
+        workspaceObservation?.cancel()
     }
 
     func panelDidAppear() {
         guard !panelIsVisible else { return }
         panelIsVisible = true
+        installWorkspaceObserversIfNeeded()
         configureDefaultLaunchAtLoginIfNeeded()
-        // Interrupt a possible five-second background wait so the first open
-        // always receives a fresh sample immediately.
-        startMetricsSampling()
-        startAirPodsSampling()
-        refreshCodexIfNeeded()
-        refreshYouTuIfNeeded()
-        refreshTodos()
+        reconcilePanelWork()
     }
 
     func panelDidDisappear() {
+        guard panelIsVisible else { return }
         panelIsVisible = false
-        stopPanelWork()
-        // Resume the lower-frequency rolling history while hidden.
-        startMetricsSampling()
+        reconcilePanelWork()
     }
 
     private func stopPanelWork() {
+        stopMetricsSampling()
         airPodsTask?.cancel()
         airPodsTask = nil
         codexTask?.cancel()
         codexTask = nil
         youTuTask?.cancel()
         youTuTask = nil
+        todoTask?.cancel()
+        todoTask = nil
         isRefreshingCodex = false
         isRefreshingYouTu = false
+        isWorkingOnTodos = false
     }
 
     func refreshCodex() {
+        guard !isShutdown else { return }
         codexTask?.cancel()
         isRefreshingCodex = true
-        codexTask = Task { [weak self] in
-            guard let self else { return }
-            let snapshot = await self.codexProvider.snapshot()
+        let client = dependencies.codexQuota
+        codexTask = Task { [weak self, client] in
+            let snapshot = await client.snapshot()
             guard !Task.isCancelled else { return }
+            guard let self else { return }
             self.applyCodexSnapshot(snapshot)
             self.isRefreshingCodex = false
             self.codexTask = nil
@@ -95,12 +94,14 @@ final class AppModel: ObservableObject {
     }
 
     func refreshYouTu() {
+        guard !isShutdown else { return }
         youTuTask?.cancel()
         isRefreshingYouTu = true
-        youTuTask = Task { [weak self] in
-            guard let self else { return }
-            let snapshot = await self.youTuProvider.snapshot()
+        let client = dependencies.youTuQuota
+        youTuTask = Task { [weak self, client] in
+            let snapshot = await client.snapshot()
             guard !Task.isCancelled else { return }
+            guard let self else { return }
             self.applyYouTuSnapshot(snapshot)
             self.isRefreshingYouTu = false
             self.youTuTask = nil
@@ -108,76 +109,127 @@ final class AppModel: ObservableObject {
     }
 
     func requestTodoAccess() {
-        performTodoOperation { [todoProvider] in
-            await todoProvider.requestAccess()
-        }
+        guard !isShutdown else { return }
+        performTodoOperation(dependencies.todos.requestAccess)
     }
 
     func addTodo(title: String) {
-        performTodoOperation { [todoProvider] in
-            await todoProvider.add(title: title)
+        guard !isShutdown else { return }
+        let add = dependencies.todos.add
+        performTodoOperation {
+            await add(title)
         }
     }
 
     func completeTodo(id: String) {
-        performTodoOperation { [todoProvider] in
-            await todoProvider.complete(id: id)
+        guard !isShutdown else { return }
+        let complete = dependencies.todos.complete
+        performTodoOperation {
+            await complete(id)
         }
     }
 
     func setLaunchAtLogin(_ enabled: Bool) {
-        let service = SMAppService.mainApp
+        let client = dependencies.launchAtLogin
         do {
             if enabled {
-                try service.register()
+                try client.register()
             } else {
-                try service.unregister()
+                try client.unregister()
             }
             launchAtLoginMessage = nil
         } catch {
             launchAtLoginMessage = friendlyLoginItemError(error)
         }
-        UserDefaults.standard.set(true, forKey: "hasConfiguredLaunchAtLogin")
+        client.markConfigured()
         updateLaunchAtLoginStatus()
     }
 
     func terminateApplication() {
-        NSApplication.shared.terminate(nil)
+        let terminate = dependencies.terminateApplication
+        Task { [weak self] in
+            await self?.shutdown()
+            terminate()
+        }
+    }
+
+    func shutdown() async {
+        guard !isShutdown else { return }
+        isShutdown = true
+        stopPanelWork()
+        workspaceObservation?.cancel()
+        workspaceObservation = nil
+        await dependencies.metrics.shutdown()
+    }
+
+    private var shouldRunPanelWork: Bool {
+        !isShutdown && panelIsVisible && !showsSettings && !systemIsSleeping
+    }
+
+    private func reconcilePanelWork() {
+        if shouldRunPanelWork {
+            startMetricsSampling()
+            startAirPodsSampling()
+            refreshCodexIfNeeded()
+            refreshYouTuIfNeeded()
+            refreshTodos()
+        } else {
+            stopPanelWork()
+        }
     }
 
     private func startMetricsSampling() {
-        metricsTask?.cancel()
-        metricsProvider.resume()
-        metricsTask = Task { [weak self] in
-            guard let self else { return }
-            while !Task.isCancelled {
-                let snapshot = self.metricsProvider.readSnapshot()
-                self.cpu = snapshot.cpu
-                self.gpu = snapshot.gpu
-                self.temperature = snapshot.temperature
-                self.uptime = snapshot.uptime
-                self.appendMetricHistory(at: Date())
+        guard shouldRunPanelWork, metricsTask == nil else { return }
 
+        metricsSession &+= 1
+        let session = metricsSession
+        let client = dependencies.metrics
+        let sleep = dependencies.sleep
+        let now = dependencies.now
+        metricsTask = Task(priority: .utility) { [weak self, client, sleep, now] in
+            guard !Task.isCancelled else { return }
+            guard await client.start(session) else { return }
+
+            while !Task.isCancelled {
                 do {
-                    try await Task.sleep(nanoseconds: metricsSamplingInterval)
+                    try await sleep(1_000_000_000)
                 } catch {
                     break
                 }
+
+                guard !Task.isCancelled,
+                      let snapshot = await client.snapshot(session),
+                      !Task.isCancelled else {
+                    break
+                }
+                guard self != nil else { break }
+                self?.metricsStore.apply(snapshot, at: now())
             }
+
+            await client.stop(session)
         }
+    }
+
+    private func stopMetricsSampling() {
+        let task = metricsTask
+        metricsTask = nil
+        task?.cancel()
     }
 
     private func startAirPodsSampling() {
-        airPodsTask?.cancel()
-        airPodsTask = Task { [weak self] in
-            guard let self else { return }
+        guard shouldRunPanelWork, airPodsTask == nil else { return }
+
+        let client = dependencies.airPods
+        let sleep = dependencies.sleep
+        airPodsTask = Task { [weak self, client, sleep] in
             while !Task.isCancelled {
-                let snapshot = await self.airPodsProvider.snapshot()
+                let snapshot = await client.snapshot()
                 guard !Task.isCancelled else { return }
-                self.airPods = snapshot
+                guard self != nil else { return }
+                self?.airPods = snapshot
 
                 do {
-                    try await Task.sleep(nanoseconds: 30_000_000_000)
+                    try await sleep(30_000_000_000)
                 } catch {
                     break
                 }
@@ -185,31 +237,27 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private var metricsSamplingInterval: UInt64 {
-        panelIsVisible ? 1_000_000_000 : 5_000_000_000
-    }
-
-
     private func refreshCodexIfNeeded() {
+        guard codexTask == nil else { return }
         if let updatedAt = codexQuota.updatedAt,
-           Date().timeIntervalSince(updatedAt) < 60 {
+           dependencies.now().timeIntervalSince(updatedAt) < 60 {
             return
         }
         refreshCodex()
     }
 
     private func refreshYouTuIfNeeded() {
+        guard youTuTask == nil else { return }
         if let readAt = youTuQuota.readAt,
-           Date().timeIntervalSince(readAt) < 60 {
+           dependencies.now().timeIntervalSince(readAt) < 60 {
             return
         }
         refreshYouTu()
     }
 
     private func refreshTodos() {
-        performTodoOperation { [todoProvider] in
-            await todoProvider.snapshot()
-        }
+        guard todoTask == nil else { return }
+        performTodoOperation(dependencies.todos.snapshot)
     }
 
     private func performTodoOperation(
@@ -218,9 +266,9 @@ final class AppModel: ObservableObject {
         todoTask?.cancel()
         isWorkingOnTodos = true
         todoTask = Task { [weak self] in
-            guard let self else { return }
             let snapshot = await operation()
             guard !Task.isCancelled else { return }
+            guard let self else { return }
             self.todos = snapshot
             self.isWorkingOnTodos = false
             self.todoTask = nil
@@ -247,42 +295,17 @@ final class AppModel: ObservableObject {
         youTuQuota.message = snapshot.message ?? "YouTu 用量暂不可用"
     }
 
-    private func appendMetricHistory(at date: Date) {
-        cpuHistory.append(
-            MetricPoint(
-                date: date,
-                primary: cpu.user,
-                secondary: cpu.system,
-                tertiary: 0
-            )
-        )
-        gpuHistory.append(
-            MetricPoint(
-                date: date,
-                primary: gpu.device,
-                secondary: gpu.renderer,
-                tertiary: gpu.tiler
-            )
-        )
-        if cpuHistory.count > 60 {
-            cpuHistory.removeFirst(cpuHistory.count - 60)
-        }
-        if gpuHistory.count > 60 {
-            gpuHistory.removeFirst(gpuHistory.count - 60)
-        }
-    }
-
     private func configureDefaultLaunchAtLoginIfNeeded() {
-        let defaults = UserDefaults.standard
-        guard !defaults.bool(forKey: "hasConfiguredLaunchAtLogin") else {
+        let client = dependencies.launchAtLogin
+        guard !client.hasConfiguredDefault() else {
             updateLaunchAtLoginStatus()
             return
         }
-        defaults.set(true, forKey: "hasConfiguredLaunchAtLogin")
 
-        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
+        guard client.canRegisterDefault() else { return }
         do {
-            try SMAppService.mainApp.register()
+            try client.register()
+            client.markConfigured()
             launchAtLoginMessage = nil
         } catch {
             launchAtLoginMessage = friendlyLoginItemError(error)
@@ -291,14 +314,19 @@ final class AppModel: ObservableObject {
     }
 
     private func updateLaunchAtLoginStatus() {
-        switch SMAppService.mainApp.status {
+        let approvalMessage = "需要在系统设置的登录项中允许"
+        switch dependencies.launchAtLogin.status() {
         case .enabled:
             launchAtLoginEnabled = true
+            launchAtLoginMessage = nil
         case .requiresApproval:
             launchAtLoginEnabled = false
-            launchAtLoginMessage = "需要在系统设置的登录项中允许"
+            launchAtLoginMessage = approvalMessage
         default:
             launchAtLoginEnabled = false
+            if launchAtLoginMessage == approvalMessage {
+                launchAtLoginMessage = nil
+            }
         }
     }
 
@@ -310,47 +338,27 @@ final class AppModel: ObservableObject {
         return nsError.localizedDescription
     }
 
-    private func installWorkspaceObservers() {
-        let center = NSWorkspace.shared.notificationCenter
-        workspaceObservers = [
-            center.addObserver(
-                forName: NSWorkspace.willSleepNotification,
-                object: nil,
-                queue: .main
-            ) { [weak self] _ in
-                DispatchQueue.main.async {
-                    self?.handleSystemWillSleep()
-                }
-            },
-            center.addObserver(
-                forName: NSWorkspace.didWakeNotification,
-                object: nil,
-                queue: .main
-            ) { [weak self] _ in
-                DispatchQueue.main.async {
-                    self?.handleSystemDidWake()
-                }
+    private func installWorkspaceObserversIfNeeded() {
+        guard workspaceObservation == nil else { return }
+        workspaceObservation = dependencies.workspace.install { [weak self] event in
+            switch event {
+            case .willSleep:
+                self?.handleSystemWillSleep()
+            case .didWake:
+                self?.handleSystemDidWake()
             }
-        ]
+        }
     }
 
     private func handleSystemWillSleep() {
-        metricsTask?.cancel()
-        metricsTask = nil
-        metricsProvider.pause()
-        if panelIsVisible {
-            stopPanelWork()
-        }
+        systemIsSleeping = true
+        reconcilePanelWork()
     }
 
     private func handleSystemDidWake() {
         // Re-establish the CPU differential baseline and fetch fresh AirPods
         // state instead of treating all sleep time as a sample interval.
-        startMetricsSampling()
-        guard panelIsVisible else { return }
-        startAirPodsSampling()
-        refreshCodexIfNeeded()
-        refreshYouTuIfNeeded()
-        refreshTodos()
+        systemIsSleeping = false
+        reconcilePanelWork()
     }
 }

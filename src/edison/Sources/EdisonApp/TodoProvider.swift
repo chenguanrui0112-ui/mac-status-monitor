@@ -2,7 +2,10 @@ import EventKit
 import Foundation
 
 actor TodoProvider {
-    private let store = EKEventStore()
+    private let storeBox = EventStoreBox()
+    private var lastSuccessfulSnapshot: TodoSnapshot?
+
+    private var store: EKEventStore { storeBox.value }
 
     func snapshot() async -> TodoSnapshot {
         switch EKEventStore.authorizationStatus(for: .reminder) {
@@ -40,7 +43,7 @@ actor TodoProvider {
         guard !trimmedTitle.isEmpty else { return await loadSnapshot() }
 
         guard let calendar = store.defaultCalendarForNewReminders() else {
-            return TodoSnapshot(access: .unavailable, message: "没有可用的默认提醒事项列表")
+            return mutationFailure(message: "没有可用的默认提醒事项列表")
         }
 
         do {
@@ -50,7 +53,7 @@ actor TodoProvider {
             try store.save(reminder, commit: true)
             return await loadSnapshot()
         } catch {
-            return TodoSnapshot(access: .unavailable, message: friendlyMessage(for: error))
+            return mutationFailure(message: friendlyMessage(for: error))
         }
     }
 
@@ -69,7 +72,7 @@ actor TodoProvider {
             try store.save(reminder, commit: true)
             return await loadSnapshot()
         } catch {
-            return TodoSnapshot(access: .unavailable, message: friendlyMessage(for: error))
+            return mutationFailure(message: friendlyMessage(for: error))
         }
     }
 
@@ -79,22 +82,43 @@ actor TodoProvider {
             ending: nil,
             calendars: nil
         )
-        let reminders = await withCheckedContinuation { continuation in
-            store.fetchReminders(matching: predicate) { reminders in
-                continuation.resume(returning: reminders ?? [])
-            }
+
+        do {
+            let bridge = ReminderFetchBridge(storeBox: storeBox)
+            let fetchedItems = try await withTaskCancellationHandler(operation: {
+                try Task.checkCancellation()
+                return try await withCheckedThrowingContinuation { continuation in
+                    guard bridge.install(continuation) else { return }
+
+                    let identifier = store.fetchReminders(matching: predicate) { reminders in
+                        let items = (reminders ?? []).map(Self.todoItem)
+                        bridge.complete(with: items)
+                    }
+                    bridge.register(fetchIdentifier: identifier)
+                }
+            }, onCancel: {
+                bridge.cancel()
+            })
+            try Task.checkCancellation()
+            let items = fetchedItems.sorted(by: comesBefore)
+
+            let snapshot = TodoSnapshot(
+                items: Array(items.prefix(3)),
+                totalIncomplete: items.count,
+                access: .authorized,
+                updatedAt: Date(),
+                message: message
+            )
+            lastSuccessfulSnapshot = snapshot
+            return snapshot
+        } catch is CancellationError {
+            return mutationFailure(message: "刷新已取消")
+        } catch {
+            return mutationFailure(message: friendlyMessage(for: error))
         }
-        let items = reminders.map(todoItem).sorted(by: comesBefore)
-        return TodoSnapshot(
-            items: Array(items.prefix(3)),
-            totalIncomplete: items.count,
-            access: .authorized,
-            updatedAt: Date(),
-            message: message
-        )
     }
 
-    private func todoItem(from reminder: EKReminder) -> TodoItem {
+    private static func todoItem(from reminder: EKReminder) -> TodoItem {
         let components = reminder.dueDateComponents
         var normalizedComponents = components
         if normalizedComponents?.calendar == nil {
@@ -136,6 +160,103 @@ actor TodoProvider {
     private func friendlyMessage(for error: Error) -> String {
         let description = (error as NSError).localizedDescription
         return description.isEmpty ? "提醒事项操作失败" : description
+    }
+
+    private func mutationFailure(message: String) -> TodoSnapshot {
+        guard let snapshot = lastSuccessfulSnapshot else {
+            return TodoSnapshot(access: .authorized, message: message)
+        }
+        return snapshot.preservingData(withMessage: message)
+    }
+}
+
+private final class EventStoreBox: @unchecked Sendable {
+    let value = EKEventStore()
+}
+
+private final class ReminderFetchBridge: @unchecked Sendable {
+    typealias Continuation = CheckedContinuation<[TodoItem], any Error>
+
+    private let storeBox: EventStoreBox
+    private let lock = NSLock()
+    private var continuation: Continuation?
+    private var fetchIdentifier: Any?
+    private var isFinished = false
+    private var wasCancelled = false
+
+    init(storeBox: EventStoreBox) {
+        self.storeBox = storeBox
+    }
+
+    /// Returns false when cancellation won before the continuation was
+    /// installed. In that case this method resumes it immediately.
+    func install(_ continuation: Continuation) -> Bool {
+        lock.lock()
+        guard !isFinished else {
+            lock.unlock()
+            continuation.resume(throwing: CancellationError())
+            return false
+        }
+        self.continuation = continuation
+        lock.unlock()
+        return true
+    }
+
+    func register(fetchIdentifier: Any) {
+        let shouldCancel: Bool
+
+        lock.lock()
+        if isFinished {
+            shouldCancel = wasCancelled
+        } else {
+            self.fetchIdentifier = fetchIdentifier
+            shouldCancel = false
+        }
+        lock.unlock()
+
+        if shouldCancel {
+            storeBox.value.cancelFetchRequest(fetchIdentifier)
+        }
+    }
+
+    func complete(with items: [TodoItem]) {
+        let continuation: Continuation?
+
+        lock.lock()
+        guard !isFinished else {
+            lock.unlock()
+            return
+        }
+        isFinished = true
+        continuation = self.continuation
+        self.continuation = nil
+        fetchIdentifier = nil
+        lock.unlock()
+
+        continuation?.resume(returning: items)
+    }
+
+    func cancel() {
+        let continuation: Continuation?
+        let fetchIdentifier: Any?
+
+        lock.lock()
+        guard !isFinished else {
+            lock.unlock()
+            return
+        }
+        isFinished = true
+        wasCancelled = true
+        continuation = self.continuation
+        fetchIdentifier = self.fetchIdentifier
+        self.continuation = nil
+        self.fetchIdentifier = nil
+        lock.unlock()
+
+        if let fetchIdentifier {
+            storeBox.value.cancelFetchRequest(fetchIdentifier)
+        }
+        continuation?.resume(throwing: CancellationError())
     }
 }
 

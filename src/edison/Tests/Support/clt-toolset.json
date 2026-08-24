@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "1.0",
+  "testRunner": {
+    "path": "/bin/sh",
+    "extraCLIOptions": [
+      "Tests/Support/clt-test-executable-runner.sh"
+    ]
+  }
+}

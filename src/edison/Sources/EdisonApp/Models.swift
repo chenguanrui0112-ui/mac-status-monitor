@@ -113,4 +113,10 @@ struct TodoSnapshot: Equatable, Sendable {
     var access: TodoAccessState = .notDetermined
     var updatedAt: Date?
     var message: String?
+
+    func preservingData(withMessage message: String) -> TodoSnapshot {
+        var snapshot = self
+        snapshot.message = message
+        return snapshot
+    }
 }

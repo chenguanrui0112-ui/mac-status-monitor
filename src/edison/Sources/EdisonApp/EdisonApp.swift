@@ -2,7 +2,7 @@ import SwiftUI
 
 @main
 struct EdisonApplication: App {
-    @StateObject private var model = AppModel()
+    @StateObject private var model = AppModel(dependencies: .live)
 
     var body: some Scene {
         MenuBarExtra {
@@ -14,4 +14,3 @@ struct EdisonApplication: App {
         .menuBarExtraStyle(.window)
     }
 }
-

@@ -84,13 +84,16 @@ done
 # copied into the bundle. Clear it before signing, then sign the final copy.
 /usr/bin/xattr -cr "$stage_root/edison.app" 2>/dev/null || true
 /usr/bin/codesign --force --deep --sign - "$stage_root/edison.app"
+/usr/bin/codesign --verify --deep --strict --verbose=2 "$stage_root/edison.app"
 
 rm -rf "$app_path"
-/usr/bin/ditto "$stage_root/edison.app" "$app_path"
+/usr/bin/ditto --norsrc --noextattr --noqtn --noacl \
+    "$stage_root/edison.app" "$app_path"
 # Some synchronized Documents folders attach Finder/FileProvider metadata to
 # the copied bundle. Those extended attributes invalidate strict code-signature
 # verification, so the deliverable is normalized after the copy.
 /usr/bin/xattr -cr "$app_path" 2>/dev/null || true
 /usr/bin/codesign --force --deep --sign - "$app_path"
+/usr/bin/codesign --verify --deep --strict --verbose=2 "$app_path"
 
 echo "$app_path"

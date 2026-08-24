@@ -24,6 +24,11 @@ let package = Package(
                 .linkedFramework("ServiceManagement"),
                 .linkedFramework("SwiftUI")
             ]
+        ),
+        .testTarget(
+            name: "EdisonAppTests",
+            dependencies: ["EdisonApp"],
+            path: "Tests/EdisonAppTests"
         )
     ]
 )

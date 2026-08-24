@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1060" viewBox="0 0 1400 1060" role="img" aria-labelledby="title desc">
+  <title id="title">edison 状态面板示意图</title>
+  <desc id="desc">深色玻璃风格的 edison 菜单栏状态面板，展示 CPU、GPU、待办、AirPods、Codex 和 YouTu 卡片。</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#252231"/>
+      <stop offset="0.52" stop-color="#241d27"/>
+      <stop offset="1" stop-color="#1d2930"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.045"/>
+    </linearGradient>
+    <linearGradient id="cpuLine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#4ca5f2"/>
+      <stop offset="1" stop-color="#6a85ff"/>
+    </linearGradient>
+    <linearGradient id="gpuLine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#d15ed1"/>
+      <stop offset="1" stop-color="#b269f2"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#000" flood-opacity="0.28"/>
+    </filter>
+    <style>
+      .title { font: 600 29px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; fill: #f8f6fb; }
+      .label { font: 500 21px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; fill: #f0edf3; }
+      .muted { font: 400 17px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; fill: #b5afb9; }
+      .metric { font: 600 22px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; fill: #f8f6fb; }
+      .small { font: 400 15px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; fill: #aaa3af; }
+    </style>
+  </defs>
+
+  <rect width="1400" height="1060" rx="38" fill="url(#background)"/>
+  <circle cx="170" cy="110" r="230" fill="#6760bc" opacity="0.09"/>
+  <circle cx="1230" cy="900" r="280" fill="#3ba7b6" opacity="0.07"/>
+  <rect x="2" y="2" width="1396" height="1056" rx="36" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="3"/>
+
+  <g transform="translate(44 42)">
+    <path d="M8 42h42l18-10 25 15-20 11v40H24V58L4 47Z" fill="none" stroke="#f6f4f8" stroke-width="5" stroke-linejoin="round"/>
+    <text x="112" y="45" class="title">edison</text>
+    <text x="112" y="74" class="muted">已运行 4 小时 41 分钟</text>
+    <text x="1080" y="53" class="muted">⚙</text>
+    <rect x="930" y="26" width="125" height="42" rx="21" fill="#ffffff" fill-opacity="0.10"/>
+    <text x="951" y="54" class="small">🌡 45.8 °C</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="38" y="142" width="652" height="278" rx="30" fill="url(#card)"/>
+    <rect x="710" y="142" width="652" height="278" rx="30" fill="url(#card)"/>
+    <rect x="38" y="438" width="652" height="200" rx="30" fill="url(#card)"/>
+    <rect x="710" y="438" width="652" height="200" rx="30" fill="url(#card)"/>
+    <rect x="38" y="656" width="652" height="200" rx="30" fill="url(#card)"/>
+    <rect x="710" y="656" width="652" height="200" rx="30" fill="url(#card)"/>
+  </g>
+
+  <g transform="translate(72 178)">
+    <text class="title">▣  CPU</text><text x="554" class="metric">42%</text>
+    <text y="42" class="muted">Apple M5 · 10 核</text>
+    <rect y="65" width="596" height="110" rx="20" fill="#15141b" fill-opacity="0.34"/>
+    <path d="M0 123 C46 100 74 151 118 132 S204 104 250 138 S323 126 362 145 S424 104 466 122 S539 95 596 113 L596 175 L0 175Z" fill="#4f77c5" fill-opacity="0.24"/>
+    <path d="M0 123 C46 100 74 151 118 132 S204 104 250 138 S323 126 362 145 S424 104 466 122 S539 95 596 113" fill="none" stroke="url(#cpuLine)" stroke-width="5" stroke-linecap="round"/>
+    <rect y="198" width="14" height="14" rx="4" fill="#4ca5f2"/><text x="26" y="211" class="small">用户</text><text x="548" y="211" class="small">28%</text>
+    <rect y="226" width="14" height="14" rx="4" fill="#f04e67"/><text x="26" y="239" class="small">系统</text><text x="548" y="239" class="small">14%</text>
+    <rect y="254" width="14" height="14" rx="4" fill="#89838e" opacity="0.45"/><text x="26" y="267" class="small">闲置</text><text x="548" y="267" class="small">58%</text>
+  </g>
+
+  <g transform="translate(744 178)">
+    <text class="title">▱  GPU</text><text x="554" class="metric">31%</text>
+    <text y="42" class="muted">Apple M5 · 8 核</text>
+    <rect y="65" width="596" height="110" rx="20" fill="#15141b" fill-opacity="0.34"/>
+    <path d="M0 140 C48 91 90 118 142 136 S240 112 295 143 S388 115 431 132 S517 97 596 120 L596 175 L0 175Z" fill="#bd60d1" fill-opacity="0.23"/>
+    <path d="M0 140 C48 91 90 118 142 136 S240 112 295 143 S388 115 431 132 S517 97 596 120" fill="none" stroke="url(#gpuLine)" stroke-width="5" stroke-linecap="round"/>
+    <rect y="198" width="14" height="14" rx="4" fill="#4ca5f2"/><text x="26" y="211" class="small">利用率</text><text x="548" y="211" class="small">31%</text>
+    <rect y="226" width="14" height="14" rx="4" fill="#f04e67"/><text x="26" y="239" class="small">渲染</text><text x="548" y="239" class="small">30%</text>
+    <rect y="254" width="14" height="14" rx="4" fill="#36c4be"/><text x="26" y="267" class="small">Tiler</text><text x="548" y="267" class="small">24%</text>
+  </g>
+
+  <g transform="translate(72 475)">
+    <text class="title">✓  待办事项</text><text x="26" y="62" class="muted">今天 · 3 项未完成</text>
+    <text x="26" y="106" class="label">○  整理本周项目记录</text>
+    <text x="26" y="144" class="label">○  检查应用更新</text>
+  </g>
+  <g transform="translate(744 475)">
+    <text class="title">◌  AirPods</text><text x="524" class="muted">已连接</text>
+    <text y="62" class="muted">AirPods Pro</text>
+    <text x="16" y="112" class="label">◖</text><text x="90" y="112" class="metric">97%</text>
+    <text x="220" y="112" class="label">◗</text><text x="294" y="112" class="metric">97%</text>
+    <text x="424" y="112" class="label">▭</text><text x="498" y="112" class="metric">100%</text>
+    <rect y="135" width="180" height="10" rx="5" fill="#18dd7c"/><rect x="220" y="135" width="180" height="10" rx="5" fill="#18dd7c"/><rect x="440" y="135" width="156" height="10" rx="5" fill="#18dd7c"/>
+  </g>
+
+  <g transform="translate(72 694)">
+    <text class="title">✦  Codex</text><text x="540" class="metric">88%</text>
+    <text y="54" class="label">1 周窗口</text><rect y="78" width="596" height="12" rx="6" fill="#ffffff" fill-opacity="0.13"/><rect y="78" width="524" height="12" rx="6" fill="#2b8df6"/>
+    <text y="128" class="small">重置：约 6 天后 · 更新于 16:01</text>
+  </g>
+  <g transform="translate(744 694)">
+    <text class="title">ϟ  YouTu</text><text x="540" class="metric">59%</text>
+    <text y="54" class="label">剩余 29.52 GB / 50.00 GB</text><rect y="78" width="596" height="12" rx="6" fill="#ffffff" fill-opacity="0.13"/><rect y="78" width="352" height="12" rx="6" fill="#bd63ed"/>
+    <text y="128" class="small">已用 20.48 GB · 本地缓存更新于 12:19</text>
+  </g>
+
+  <text x="700" y="1004" text-anchor="middle" class="small" opacity="0.8">界面结构示意 · 数据为合成示例 · edison</text>
+</svg>
