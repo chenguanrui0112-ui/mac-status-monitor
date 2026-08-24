@@ -58,8 +58,8 @@
     <text class="title">▣  CPU</text><text x="554" class="metric">42%</text>
     <text y="42" class="muted">Apple M5 · 10 核</text>
     <rect y="65" width="596" height="110" rx="20" fill="#15141b" fill-opacity="0.34"/>
-    <path d="M0 123 L46 100 L74 151 L118 132 L204 104 L250 138 L323 126 L362 145 L424 104 L466 122 L539 95 L596 113 L596 175 L0 175Z" fill="#4f77c5" fill-opacity="0.24"/>
-    <path d="M0 123 L46 100 L74 151 L118 132 L204 104 L250 138 L323 126 L362 145 L424 104 L466 122 L539 95 L596 113" fill="none" stroke="url(#cpuLine)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M0 123 C46 100 74 151 118 132 S204 104 250 138 S323 126 362 145 S424 104 466 122 S539 95 596 113 L596 175 L0 175Z" fill="#4f77c5" fill-opacity="0.24"/>
+    <path d="M0 123 C46 100 74 151 118 132 S204 104 250 138 S323 126 362 145 S424 104 466 122 S539 95 596 113" fill="none" stroke="url(#cpuLine)" stroke-width="5" stroke-linecap="round"/>
     <rect y="198" width="14" height="14" rx="4" fill="#4ca5f2"/><text x="26" y="211" class="small">用户</text><text x="548" y="211" class="small">28%</text>
     <rect y="226" width="14" height="14" rx="4" fill="#f04e67"/><text x="26" y="239" class="small">系统</text><text x="548" y="239" class="small">14%</text>
     <rect y="254" width="14" height="14" rx="4" fill="#89838e" opacity="0.45"/><text x="26" y="267" class="small">闲置</text><text x="548" y="267" class="small">58%</text>
@@ -69,8 +69,8 @@
     <text class="title">▱  GPU</text><text x="554" class="metric">31%</text>
     <text y="42" class="muted">Apple M5 · 8 核</text>
     <rect y="65" width="596" height="110" rx="20" fill="#15141b" fill-opacity="0.34"/>
-    <path d="M0 140 L48 91 L90 118 L142 136 L240 112 L295 143 L388 115 L431 132 L517 97 L596 120 L596 175 L0 175Z" fill="#bd60d1" fill-opacity="0.23"/>
-    <path d="M0 140 L48 91 L90 118 L142 136 L240 112 L295 143 L388 115 L431 132 L517 97 L596 120" fill="none" stroke="url(#gpuLine)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M0 140 C48 91 90 118 142 136 S240 112 295 143 S388 115 431 132 S517 97 596 120 L596 175 L0 175Z" fill="#bd60d1" fill-opacity="0.23"/>
+    <path d="M0 140 C48 91 90 118 142 136 S240 112 295 143 S388 115 431 132 S517 97 596 120" fill="none" stroke="url(#gpuLine)" stroke-width="5" stroke-linecap="round"/>
     <rect y="198" width="14" height="14" rx="4" fill="#4ca5f2"/><text x="26" y="211" class="small">利用率</text><text x="548" y="211" class="small">31%</text>
     <rect y="226" width="14" height="14" rx="4" fill="#f04e67"/><text x="26" y="239" class="small">渲染</text><text x="548" y="239" class="small">30%</text>
     <rect y="254" width="14" height="14" rx="4" fill="#36c4be"/><text x="26" y="267" class="small">Tiler</text><text x="548" y="267" class="small">24%</text>
