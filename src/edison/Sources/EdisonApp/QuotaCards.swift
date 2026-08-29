@@ -59,9 +59,13 @@ struct CodexCard: View {
     /// Two quota windows need their own vertical rows. Keeping the card height
     /// derived from the data prevents the 5-hour and weekly limits from being
     /// clipped or squeezed into an accidental two-column grid.
+    static func height(for windowCount: Int) -> CGFloat {
+        guard windowCount > 0 else { return 166 }
+        return max(166, 112 + CGFloat(windowCount) * 100)
+    }
+
     private var cardHeight: CGFloat {
-        guard !snapshot.windows.isEmpty else { return 166 }
-        return max(166, 112 + CGFloat(snapshot.windows.count) * 100)
+        Self.height(for: snapshot.windows.count)
     }
 }
 
@@ -93,9 +97,10 @@ struct YouTuQuotaCard: View {
     let snapshot: YouTuQuotaSnapshot
     let isRefreshing: Bool
     let refresh: () -> Void
+    var height: CGFloat = 166
 
     var body: some View {
-        GlassCard(height: 166) {
+        GlassCard(height: height) {
             VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 8) {
                     Image(systemName: "bolt.fill")
