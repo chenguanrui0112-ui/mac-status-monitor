@@ -74,8 +74,7 @@ struct DashboardView: View {
                     YouTuQuotaCard(
                         snapshot: model.youTuQuota,
                         isRefreshing: model.isRefreshingYouTu,
-                        refresh: model.refreshYouTu,
-                        height: CodexCard.height(for: model.codexQuota.windows.count)
+                        refresh: model.refreshYouTu
                     )
                 }
             }

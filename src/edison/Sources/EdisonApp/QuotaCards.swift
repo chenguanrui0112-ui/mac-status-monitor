@@ -7,8 +7,8 @@ struct CodexCard: View {
     let refresh: () -> Void
 
     var body: some View {
-        GlassCard(height: cardHeight) {
-            VStack(alignment: .leading, spacing: 13) {
+        GlassCard(height: 166) {
+            VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: 8) {
                     Image(systemName: "sparkles")
                         .foregroundStyle(.secondary)
@@ -39,7 +39,14 @@ struct CodexCard: View {
                     }
                     .frame(maxHeight: .infinity)
                 } else {
-                    VStack(alignment: .leading, spacing: 12) {
+                    LazyVGrid(
+                        columns: [
+                            GridItem(.flexible(), spacing: 12),
+                            GridItem(.flexible(), spacing: 12)
+                        ],
+                        alignment: .leading,
+                        spacing: 8
+                    ) {
                         ForEach(snapshot.windows) { window in
                             QuotaWindowView(window: window)
                         }
@@ -55,25 +62,13 @@ struct CodexCard: View {
             }
         }
     }
-
-    /// Two quota windows need their own vertical rows. Keeping the card height
-    /// derived from the data prevents the 5-hour and weekly limits from being
-    /// clipped or squeezed into an accidental two-column grid.
-    static func height(for windowCount: Int) -> CGFloat {
-        guard windowCount > 0 else { return 166 }
-        return max(166, 112 + CGFloat(windowCount) * 100)
-    }
-
-    private var cardHeight: CGFloat {
-        Self.height(for: snapshot.windows.count)
-    }
 }
 
 private struct QuotaWindowView: View {
     let window: CodexQuotaWindow
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Text(window.title)
                     .font(.subheadline.weight(.medium))
@@ -84,9 +79,14 @@ private struct QuotaWindowView: View {
             ProgressView(value: window.remainingPercent, total: 100)
                 .tint(.accentColor)
             if let resetsAt = window.resetsAt {
-                Text("重置：\(resetText(resetsAt))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("重置：\(resetRelativeText(resetsAt))重置")
+                    Text("重置时间：\(resetDateText(resetsAt))")
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
             }
         }
         .frame(maxWidth: .infinity)
@@ -97,10 +97,9 @@ struct YouTuQuotaCard: View {
     let snapshot: YouTuQuotaSnapshot
     let isRefreshing: Bool
     let refresh: () -> Void
-    var height: CGFloat = 166
 
     var body: some View {
-        GlassCard(height: height) {
+        GlassCard(height: 166) {
             VStack(alignment: .leading, spacing: 11) {
                 HStack(spacing: 8) {
                     Image(systemName: "bolt.fill")
@@ -167,18 +166,20 @@ struct YouTuQuotaCard: View {
     }
 }
 
-private func resetText(_ date: Date) -> String {
+private func resetRelativeText(_ date: Date) -> String {
     let remaining = max(0, date.timeIntervalSinceNow)
     let totalMinutes = Int(ceil(remaining / 60))
-    let relative: String
     if totalMinutes >= 24 * 60 {
-        relative = "约\(totalMinutes / (24 * 60))天后"
-    } else if totalMinutes >= 60 {
-        relative = "约\(totalMinutes / 60)小时后"
-    } else {
-        relative = "约\(max(1, totalMinutes))分钟后"
+        return "约\(totalMinutes / (24 * 60))天后"
     }
-    let absolute = date.formatted(
+    if totalMinutes >= 60 {
+        return "约\(totalMinutes / 60)小时后"
+    }
+    return "约\(max(1, totalMinutes))分钟后"
+}
+
+private func resetDateText(_ date: Date) -> String {
+    date.formatted(
         Date.FormatStyle()
             .month(.abbreviated)
             .day()
@@ -186,7 +187,6 @@ private func resetText(_ date: Date) -> String {
             .minute(.twoDigits)
             .locale(Locale(identifier: "zh_CN"))
     )
-    return "\(relative)重置 · \(absolute)"
 }
 
 private func quotaText(_ bytes: Int64) -> String {
