@@ -58,6 +58,7 @@ struct CodexCard: View {
                             QuotaWindowView(window: window)
                         }
                     }
+                    .padding(.top, 8)
                 }
             }
         }
@@ -156,6 +157,7 @@ struct YouTuQuotaCard: View {
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                     }
+                    .padding(.top, 8)
                 } else {
                     Text(snapshot.message ?? "暂不可用")
                         .foregroundStyle(.secondary)

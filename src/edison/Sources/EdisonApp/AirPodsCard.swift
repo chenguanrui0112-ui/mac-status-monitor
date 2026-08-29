@@ -23,7 +23,7 @@ struct AirPodsCard: View {
                         AirPodsPartView(kind: .right, part: snapshot.right)
                         AirPodsPartView(kind: .case, part: snapshot.caseBattery)
                     }
-                    .padding(.top, 8)
+                    .padding(.top, 16)
                 } else {
                     HStack(spacing: 8) {
                         Image(systemName: "airpodspro")
