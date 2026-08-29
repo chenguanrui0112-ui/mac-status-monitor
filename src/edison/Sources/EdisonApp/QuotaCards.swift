@@ -5,6 +5,7 @@ struct CodexCard: View {
     let snapshot: CodexQuotaSnapshot
     let isRefreshing: Bool
     let refresh: () -> Void
+    let youTuUpdatedAt: Date?
 
     var body: some View {
         GlassCard(height: 166) {
@@ -14,6 +15,10 @@ struct CodexCard: View {
                         .foregroundStyle(.secondary)
                     Text("Codex")
                         .font(.title3.weight(.medium))
+                    QuotaUpdateSummary(
+                        codexUpdatedAt: snapshot.updatedAt,
+                        youTuUpdatedAt: youTuUpdatedAt
+                    )
                     Spacer()
                     Button(action: refresh) {
                         Group {
@@ -52,18 +57,28 @@ struct CodexCard: View {
                         }
                     }
                 }
-
-                if let updatedAt = snapshot.updatedAt {
-                    HStack {
-                        Spacer(minLength: 0)
-                        Text(codexStatusText(updatedAt: updatedAt, message: snapshot.message))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
             }
         }
+    }
+}
+
+private struct QuotaUpdateSummary: View {
+    let codexUpdatedAt: Date?
+    let youTuUpdatedAt: Date?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if let codexUpdatedAt {
+                Text("更新于 \(updateTimeText(codexUpdatedAt))")
+            }
+            if let youTuUpdatedAt {
+                Text("YouTu 更新于 \(updateTimeText(youTuUpdatedAt))")
+            }
+        }
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
     }
 }
 
@@ -158,15 +173,6 @@ struct YouTuQuotaCard: View {
                         .frame(maxHeight: .infinity, alignment: .center)
                 }
 
-                if let cacheUpdatedAt = snapshot.cacheUpdatedAt {
-                    HStack {
-                        Spacer(minLength: 0)
-                        Text(youTuStatusText(updatedAt: cacheUpdatedAt, message: snapshot.message))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
             }
         }
     }
@@ -210,28 +216,11 @@ private func quotaDateText(_ date: Date) -> String {
     )
 }
 
-private func youTuStatusText(updatedAt: Date, message: String?) -> String {
-    let date = updatedAt.formatted(
+private func updateTimeText(_ date: Date) -> String {
+    date.formatted(
         Date.FormatStyle()
             .hour(.twoDigits(amPM: .omitted))
             .minute(.twoDigits)
             .locale(Locale(identifier: "zh_CN"))
     )
-    if let message, !message.isEmpty {
-        return "本地缓存 \(date) · \(message)"
-    }
-    return "本地缓存更新于 \(date)"
-}
-
-private func codexStatusText(updatedAt: Date, message: String?) -> String {
-    let time = updatedAt.formatted(
-        Date.FormatStyle()
-            .hour(.twoDigits(amPM: .omitted))
-            .minute(.twoDigits)
-            .locale(Locale(identifier: "zh_CN"))
-    )
-    if let message, !message.isEmpty {
-        return "更新于 \(time) · \(message)"
-    }
-    return "更新于 \(time)"
 }
