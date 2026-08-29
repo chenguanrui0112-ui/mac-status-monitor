@@ -54,10 +54,13 @@ struct CodexCard: View {
                 }
 
                 if let updatedAt = snapshot.updatedAt {
-                    Text(codexStatusText(updatedAt: updatedAt, message: snapshot.message))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    HStack {
+                        Spacer(minLength: 0)
+                        Text(codexStatusText(updatedAt: updatedAt, message: snapshot.message))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
             }
         }
@@ -156,10 +159,13 @@ struct YouTuQuotaCard: View {
                 }
 
                 if let cacheUpdatedAt = snapshot.cacheUpdatedAt {
-                    Text(youTuStatusText(updatedAt: cacheUpdatedAt, message: snapshot.message))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    HStack {
+                        Spacer(minLength: 0)
+                        Text(youTuStatusText(updatedAt: cacheUpdatedAt, message: snapshot.message))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
             }
         }
