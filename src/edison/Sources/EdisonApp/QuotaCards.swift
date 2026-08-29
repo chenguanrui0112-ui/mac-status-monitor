@@ -5,7 +5,6 @@ struct CodexCard: View {
     let snapshot: CodexQuotaSnapshot
     let isRefreshing: Bool
     let refresh: () -> Void
-    let youTuUpdatedAt: Date?
 
     var body: some View {
         GlassCard(height: 166) {
@@ -15,11 +14,14 @@ struct CodexCard: View {
                         .foregroundStyle(.secondary)
                     Text("Codex")
                         .font(.title3.weight(.medium))
-                    QuotaUpdateSummary(
-                        codexUpdatedAt: snapshot.updatedAt,
-                        youTuUpdatedAt: youTuUpdatedAt
-                    )
                     Spacer()
+                    if let updatedAt = snapshot.updatedAt {
+                        Text("更新于 \(updateTimeText(updatedAt))")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                    }
                     Button(action: refresh) {
                         Group {
                             if isRefreshing {
@@ -59,26 +61,6 @@ struct CodexCard: View {
                 }
             }
         }
-    }
-}
-
-private struct QuotaUpdateSummary: View {
-    let codexUpdatedAt: Date?
-    let youTuUpdatedAt: Date?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            if let codexUpdatedAt {
-                Text("更新于 \(updateTimeText(codexUpdatedAt))")
-            }
-            if let youTuUpdatedAt {
-                Text("YouTu 更新于 \(updateTimeText(youTuUpdatedAt))")
-            }
-        }
-        .font(.caption2)
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
     }
 }
 
@@ -125,6 +107,13 @@ struct YouTuQuotaCard: View {
                     Text("YouTu")
                         .font(.title3.weight(.medium))
                     Spacer()
+                    if let updatedAt = snapshot.cacheUpdatedAt {
+                        Text("更新于 \(updateTimeText(updatedAt))")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                    }
                     Button(action: refresh) {
                         Group {
                             if isRefreshing {

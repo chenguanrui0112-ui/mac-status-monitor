@@ -69,8 +69,7 @@ struct DashboardView: View {
                     CodexCard(
                         snapshot: model.codexQuota,
                         isRefreshing: model.isRefreshingCodex,
-                        refresh: model.refreshCodex,
-                        youTuUpdatedAt: model.youTuQuota.cacheUpdatedAt
+                        refresh: model.refreshCodex
                     )
                     YouTuQuotaCard(
                         snapshot: model.youTuQuota,
