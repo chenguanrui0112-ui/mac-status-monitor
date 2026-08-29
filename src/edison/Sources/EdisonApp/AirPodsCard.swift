@@ -90,38 +90,48 @@ private struct AirPodsOfficialIcon: View {
 
     var body: some View {
         switch kind {
-        case .left:
-            AirPodsAssetIcon(image: EdisonImages.airPodsLeft, fallbackSymbol: "airpodspro")
-        case .right:
-            AirPodsAssetIcon(image: EdisonImages.airPodsRight, fallbackSymbol: "airpodspro")
+        case .left, .right:
+            AirPodsAssetIcon(
+                resourceName: kind == .left ? "airpodspro-left" : "airpodspro-right"
+            )
         case .case:
-            AirPodsAssetIcon(image: EdisonImages.airPodsCase, fallbackSymbol: "battery.100percent")
+            AirPodsAssetIcon(resourceName: "airpodspro-case")
         }
     }
 }
 
 private struct AirPodsAssetIcon: View {
-    let image: NSImage?
-    let fallbackSymbol: String
+    let resourceName: String
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        if let image {
+        if let image = bundledImage {
             Image(nsImage: image)
                 .renderingMode(.template)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .foregroundStyle(iconColor)
         } else {
-            Image(systemName: fallbackSymbol)
+            Image(systemName: "questionmark.app")
                 .resizable()
                 .scaledToFit()
                 .foregroundStyle(.secondary)
         }
     }
 
+    private var bundledImage: NSImage? {
+        guard let url = Bundle.main.resourceURL?
+            .appendingPathComponent("edison_EdisonApp.bundle", isDirectory: true)
+            .appendingPathComponent(resourceName)
+            .appendingPathExtension("svg"),
+            let image = NSImage(contentsOf: url) else {
+            return nil
+        }
+        image.isTemplate = true
+        return image
+    }
+
     private var iconColor: Color {
         colorScheme == .dark ? Color.white.opacity(0.72) : Color.black.opacity(0.58)
     }
 }
-

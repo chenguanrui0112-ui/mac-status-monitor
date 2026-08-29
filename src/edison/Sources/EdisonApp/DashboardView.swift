@@ -65,7 +65,7 @@ struct DashboardView: View {
                     )
                     AirPodsCard(snapshot: model.airPods)
                 }
-                LazyVGrid(columns: columns, spacing: 14) {
+                VStack(spacing: 14) {
                     CodexCard(
                         snapshot: model.codexQuota,
                         isRefreshing: model.isRefreshingCodex,

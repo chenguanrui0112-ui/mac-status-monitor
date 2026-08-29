@@ -7,7 +7,7 @@ struct CodexCard: View {
     let refresh: () -> Void
 
     var body: some View {
-        GlassCard(height: 166) {
+        GlassCard(height: cardHeight) {
             VStack(alignment: .leading, spacing: 13) {
                 HStack(spacing: 8) {
                     Image(systemName: "sparkles")
@@ -39,11 +39,7 @@ struct CodexCard: View {
                     }
                     .frame(maxHeight: .infinity)
                 } else {
-                    LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: 180), spacing: 14)],
-                        alignment: .leading,
-                        spacing: 9
-                    ) {
+                    VStack(alignment: .leading, spacing: 12) {
                         ForEach(snapshot.windows) { window in
                             QuotaWindowView(window: window)
                         }
@@ -58,6 +54,14 @@ struct CodexCard: View {
                 }
             }
         }
+    }
+
+    /// Two quota windows need their own vertical rows. Keeping the card height
+    /// derived from the data prevents the 5-hour and weekly limits from being
+    /// clipped or squeezed into an accidental two-column grid.
+    private var cardHeight: CGFloat {
+        guard !snapshot.windows.isEmpty else { return 166 }
+        return max(166, 112 + CGFloat(snapshot.windows.count) * 100)
     }
 }
 
@@ -220,4 +224,3 @@ private func codexStatusText(updatedAt: Date, message: String?) -> String {
     }
     return "更新于 \(time)"
 }
-
