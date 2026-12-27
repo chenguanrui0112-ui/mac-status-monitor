@@ -18,7 +18,7 @@
 
 ## 安装
 
-适用于搭载 **Apple 芯片**、运行 **macOS 26 或更新版本** 的 Mac。构建前请安装带有 macOS 26 或更新 SDK 的 Xcode 或 Command Line Tools。
+适用于搭载 **Apple 芯片**、运行 **macOS 26 或更新版本** 的 Mac。构建前请安装带有 macOS 26 或更新 SDK 的 Xcode 或 Command Line Tools。建议在不参与云同步的本地目录中构建。
 
 ```sh
 git clone https://github.com/chenguanrui0112-ui/mac-status-monitor.git
@@ -72,7 +72,7 @@ sh src/edison/Scripts/check-probes.sh
 <details>
 <summary>同步目录签名报错或找不到测试宿主</summary>
 
-如果测试在同步目录中报 `resource fork, Finder information, or similar detritus not allowed`，可在当前支持原生构建模式的 Swift 工具链中运行下列命令。
+同步服务可能给测试包或应用添加 Finder 元数据，导致严格签名检查报告 `resource fork, Finder information, or similar detritus not allowed`。遇到这种情况，请在非同步目录重新检出并构建。若只需要运行测试，仍支持原生构建模式的 Swift 工具链也可以使用以下命令。
 
 ```sh
 swift test --build-system native --package-path src/edison

@@ -4,8 +4,16 @@ struct AIActivitySource: Sendable {
     let read: @Sendable (AIQuotaTool) async -> AIActivity?
 }
 
+// Standalone Command Line Tools may ship SwiftUI without its macro plugin.
+private struct AIActivitySourceKey: EnvironmentKey {
+    static let defaultValue = AIActivitySource { await AIActivity.read($0) }
+}
+
 extension EnvironmentValues {
-    @Entry var aiActivitySource = AIActivitySource { await AIActivity.read($0) }
+    var aiActivitySource: AIActivitySource {
+        get { self[AIActivitySourceKey.self] }
+        set { self[AIActivitySourceKey.self] = newValue }
+    }
 }
 
 /// Account statistics and machine-local history are loaded only on click. The
