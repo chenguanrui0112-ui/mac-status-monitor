@@ -39,7 +39,20 @@ private struct YouTuQuotaQuery {
                 )
             }
 
-            return try YouTuQuotaParser.parse(result.standardOutput, readAt: Date())
+            struct Profile: Decodable { let url: String }
+            guard let profile = try JSONDecoder().decode([Profile].self, from: result.standardOutput).first,
+                  let url = URL(string: profile.url), url.scheme?.lowercased() == "https",
+                  url.host != nil else {
+                return YouTuQuotaSnapshot(message: "未找到有效的 YouTu 订阅地址")
+            }
+            var request = URLRequest(url: url, timeoutInterval: 15)
+            request.setValue("ClashMeta/1.18", forHTTPHeaderField: "User-Agent")
+            let (_, response) = try await URLSession.shared.data(for: request)
+            guard let response = response as? HTTPURLResponse, (200...299).contains(response.statusCode),
+                  let header = response.value(forHTTPHeaderField: "subscription-userinfo") else {
+                return YouTuQuotaSnapshot(message: "未获取到 YouTu 流量信息")
+            }
+            return try YouTuQuotaParser.parseHeader(header, readAt: Date())
         } catch is CancellationError {
             return YouTuQuotaSnapshot(message: "刷新已取消")
         } catch ProcessRunnerError.timedOut {
@@ -49,17 +62,12 @@ private struct YouTuQuotaQuery {
         } catch YouTuQuotaParsingError.usedBytesOverflow {
             return YouTuQuotaSnapshot(message: "YouTu 额度数据异常")
         } catch {
-            return YouTuQuotaSnapshot(message: "无法读取 YouTu 数据")
+            return YouTuQuotaSnapshot(message: "YouTu 刷新失败，请检查网络")
         }
     }
 
     private static let query = """
-        SELECT
-            CAST(json_extract(subscription_info, '$.upload') AS INTEGER) AS upload,
-            CAST(json_extract(subscription_info, '$.download') AS INTEGER) AS download,
-            CAST(json_extract(subscription_info, '$.total') AS INTEGER) AS total,
-            CAST(json_extract(subscription_info, '$.expire') AS INTEGER) AS expire,
-            CAST(last_update_date AS INTEGER) AS last_update
+        SELECT url
         FROM profiles
         WHERE subscription_info IS NOT NULL
         ORDER BY last_update_date DESC

@@ -5,6 +5,7 @@ import IOKit
 struct SystemMetricsSnapshot: Equatable, Sendable {
     let cpu: CPUMetrics
     let gpu: GPUMetrics
+    let memory: MemoryMetrics?
     let uptime: TimeInterval
     let temperature: TemperatureMetrics
 }
@@ -97,6 +98,7 @@ final class SystemMetricsProvider {
         SystemMetricsSnapshot(
             cpu: readCPU(),
             gpu: readGPU(),
+            memory: readMemory(),
             uptime: readUptime(),
             temperature: readTemperature()
         )
@@ -132,6 +134,26 @@ final class SystemMetricsProvider {
 
         lastCPU = CPUMetrics(user: user, system: system, idle: idle)
         return lastCPU
+    }
+
+    func readMemory() -> MemoryMetrics? {
+        var stats = vm_statistics64_data_t()
+        let capacity = MemoryLayout<vm_statistics64_data_t>.stride / MemoryLayout<integer_t>.stride
+        var count = mach_msg_type_number_t(capacity)
+        let host = mach_host_self()
+        defer { mach_port_deallocate(mach_task_self_, host) }
+        let result = withUnsafeMutablePointer(to: &stats) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: capacity) {
+                host_statistics64(host, HOST_VM_INFO64, $0, &count)
+            }
+        }
+        let total = ProcessInfo.processInfo.physicalMemory
+        guard result == KERN_SUCCESS, count == capacity, total > 0 else { return nil }
+
+        // Exclude reclaimable purgeable pages, and count compressed pages at their physical size.
+        let appPages = UInt64(stats.internal_page_count - min(stats.internal_page_count, stats.purgeable_count))
+        let usedPages = appPages + UInt64(stats.wire_count) + UInt64(stats.compressor_page_count)
+        return MemoryMetrics(used: min(total, usedPages * UInt64(vm_kernel_page_size)), total: total)
     }
 
     func readGPU() -> GPUMetrics {

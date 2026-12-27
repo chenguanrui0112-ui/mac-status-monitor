@@ -11,8 +11,10 @@ let package = Package(
         .executable(name: "edison", targets: ["EdisonApp"])
     ],
     targets: [
+        .target(name: "ChargingSupport"),
         .executableTarget(
             name: "EdisonApp",
+            dependencies: ["ChargingSupport"],
             path: "Sources/EdisonApp",
             resources: [
                 .process("Resources")

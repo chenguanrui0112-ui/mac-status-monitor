@@ -5,6 +5,12 @@ import ServiceManagement
 enum WorkspaceEvent: Sendable {
     case willSleep
     case didWake
+    case screensDidSleep
+    case screensDidWake
+    case screenSaverDidStart
+    case screenSaverDidStop
+    case screenDidLock
+    case screenDidUnlock
 }
 
 typealias WorkspaceEventHandler = @MainActor @Sendable (WorkspaceEvent) -> Void
@@ -40,10 +46,12 @@ struct MetricsClient: Sendable {
 
 struct AirPodsClient: Sendable {
     let snapshot: @Sendable () async -> AirPodsSnapshot
+    var refreshTriggers: @Sendable () -> AsyncStream<Void> = { AirPodsProvider.refreshTriggers() }
 }
 
-struct CodexQuotaClient: Sendable {
-    let snapshot: @Sendable () async -> CodexQuotaSnapshot
+struct AIQuotaClient: Sendable {
+    let isInstalled: @Sendable () -> Bool
+    let snapshot: @Sendable () async -> AIQuotaSnapshot
 }
 
 struct YouTuQuotaClient: Sendable {
@@ -81,7 +89,8 @@ struct WorkspaceClient: Sendable {
 struct AppDependencies: Sendable {
     let metrics: MetricsClient
     let airPods: AirPodsClient
-    let codexQuota: CodexQuotaClient
+    let codexQuota: AIQuotaClient
+    let geminiQuota: AIQuotaClient
     let youTuQuota: YouTuQuotaClient
     let todos: TodoClient
     let launchAtLogin: LaunchAtLoginClient
@@ -96,6 +105,7 @@ extension AppDependencies {
         let metricsSampler = MetricsSampler()
         let airPodsProvider = AirPodsProvider()
         let codexProvider = CodexQuotaProvider()
+        let geminiProvider = GeminiQuotaProvider()
         let youTuProvider = YouTuQuotaProvider()
         let todoProvider = LazyValue<TodoProvider> { TodoProvider() }
 
@@ -119,10 +129,13 @@ extension AppDependencies {
                     await airPodsProvider.snapshot()
                 }
             ),
-            codexQuota: CodexQuotaClient(
-                snapshot: {
-                    await codexProvider.snapshot()
-                }
+            codexQuota: AIQuotaClient(
+                isInstalled: { CodexQuotaProvider.isInstalled },
+                snapshot: { await codexProvider.snapshot() }
+            ),
+            geminiQuota: AIQuotaClient(
+                isInstalled: { geminiProvider.isInstalled },
+                snapshot: { await geminiProvider.snapshot() }
             ),
             youTuQuota: YouTuQuotaClient(
                 snapshot: {
@@ -192,10 +205,13 @@ private extension LaunchAtLoginClient {
     }
 }
 
-private extension WorkspaceClient {
+extension WorkspaceClient {
     static var live: WorkspaceClient {
+        observing(NSWorkspace.shared.notificationCenter, sessionCenter: DistributedNotificationCenter.default())
+    }
+
+    static func observing(_ center: NotificationCenter, sessionCenter: NotificationCenter) -> WorkspaceClient {
         WorkspaceClient { handler in
-            let center = NSWorkspace.shared.notificationCenter
             let observers = LiveWorkspaceObservers(center: center)
             observers.replace(with: [
                 center.addObserver(
@@ -215,10 +231,30 @@ private extension WorkspaceClient {
                     MainActor.assumeIsolated {
                         handler(.didWake)
                     }
+                },
+                center.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { _ in
+                    MainActor.assumeIsolated { handler(.screensDidSleep) }
+                },
+                center.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { _ in
+                    MainActor.assumeIsolated { handler(.screensDidWake) }
                 }
             ])
+            let sessionObservers = LiveWorkspaceObservers(center: sessionCenter)
+            // shortcut: macOS has no public screen-saver notification constants; recheck these names on OS upgrades.
+            let sessionEvents: [(String, WorkspaceEvent)] = [
+                ("com.apple.screensaver.didstart", .screenSaverDidStart),
+                ("com.apple.screensaver.didstop", .screenSaverDidStop),
+                ("com.apple.screenIsLocked", .screenDidLock),
+                ("com.apple.screenIsUnlocked", .screenDidUnlock)
+            ]
+            sessionObservers.replace(with: sessionEvents.map { name, event in
+                sessionCenter.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { _ in
+                    MainActor.assumeIsolated { handler(event) }
+                }
+            })
             return WorkspaceObservation {
                 observers.cancel()
+                sessionObservers.cancel()
             }
         }
     }

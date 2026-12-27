@@ -77,6 +77,7 @@ private extension AirPodsPMSetParser {
         case left
         case right
         case caseBattery
+        case combined
     }
 
     struct SourceContext {
@@ -212,6 +213,7 @@ private extension AirPodsPMSetParser {
         groups: inout [String: CandidateGroup]
     ) {
         let fields = canonicalFields(dictionary)
+        guard boolValue(fields["ispresent"]) != false else { return }
         var context = inherited
 
         context.groupIdentifier = stringValue(
@@ -397,15 +399,11 @@ private extension AirPodsPMSetParser {
         result.isConnected = device?.isConnected ?? true
         result.left = group.parts[.left]?.part ?? AirPodsPart()
         result.right = group.parts[.right]?.part ?? AirPodsPart()
+        result.combined = group.parts[.combined]?.part ?? AirPodsPart()
         result.caseBattery = group.parts[.caseBattery]?.part ?? AirPodsPart()
         result.updatedAt = queriedAt
 
-        if result.left.level == nil,
-           result.right.level == nil,
-           result.caseBattery.level == nil,
-           result.left.isCharging == nil,
-           result.right.isCharging == nil,
-           result.caseBattery.isCharging == nil {
+        if !result.hasBatteryReport {
             result.message = "电量暂不可用"
         } else if !result.isConnected {
             result.message = "未连接"
@@ -552,6 +550,7 @@ private extension AirPodsPMSetParser {
         guard let value else { return nil }
         let normalized = canonicalKey(value)
 
+        if normalized == "combined" { return .combined }
         if normalized == "left"
             || normalized == "l"
             || normalized.contains("leftear")
@@ -579,6 +578,8 @@ private extension AirPodsPMSetParser {
 
     static func keyRefersToPart(_ key: String, kind: PartKind) -> Bool {
         switch kind {
+        case .combined:
+            return key == "combined"
         case .left:
             return key == "left" || key.contains("left")
         case .right:
@@ -606,6 +607,7 @@ private extension AirPodsPMSetParser {
 
     static func canonicalPartName(_ kind: PartKind) -> String {
         switch kind {
+        case .combined: return "combined"
         case .left: return "left"
         case .right: return "right"
         case .caseBattery: return "case"

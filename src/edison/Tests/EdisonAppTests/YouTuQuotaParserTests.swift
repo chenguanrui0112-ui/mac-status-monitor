@@ -5,6 +5,23 @@ import Testing
 
 @Suite("YouTu quota parser")
 struct YouTuQuotaParserTests {
+    @Test("Subscription headers validate and combine traffic")
+    func parsesSubscriptionHeader() throws {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let snapshot = try YouTuQuotaParser.parseHeader(
+            "upload=1500; download=2500; total=10000; expire=2100000000", readAt: now
+        )
+        #expect(snapshot.usedBytes == 4000)
+        #expect(snapshot.totalBytes == 10000)
+        #expect(snapshot.cacheUpdatedAt == now)
+        #expect(throws: YouTuQuotaParsingError.self) {
+            try YouTuQuotaParser.parseHeader("upload=1; total=10", readAt: now)
+        }
+        #expect(throws: YouTuQuotaParsingError.self) {
+            try YouTuQuotaParser.parseHeader("upload=9223372036854775807; download=1; total=10", readAt: now)
+        }
+    }
+
     @Test("A complete row produces a deterministic snapshot")
     func parsesCompleteRow() throws {
         let readAt = Date(timeIntervalSince1970: 2_000_000_000)

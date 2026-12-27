@@ -73,6 +73,59 @@ struct AirPodsParserTests {
         )
     }
 
+    @Test("Disconnected AirPods display the current accessory power report")
+    func disconnectedWithBatteryReport() throws {
+        let inventory = AirPodsBluetoothInventory(isAvailable: true, devices: [
+            AirPodsBluetoothDeviceState(name: "QA AirPods Pro", isConnected: false)
+        ])
+        let snapshot = try AirPodsPMSetParser.snapshot(
+            from: Data(Self.adjacentPMSetDocuments.utf8), bluetooth: inventory, queriedAt: Date()
+        )
+        #expect(snapshot.hasBatteryReport)
+        #expect(snapshot.left.level == 81)
+        #expect(!snapshot.isConnected)
+    }
+
+    @Test("Case charging, unplugging and removal follow each new system report")
+    func casePowerChangesWhileDisconnected() throws {
+        let inventory = AirPodsBluetoothInventory(isAvailable: true, devices: [
+            AirPodsBluetoothDeviceState(name: "QA AirPods Pro", isConnected: false)
+        ])
+        func snapshot(charging: Bool, present: Bool) throws -> AirPodsSnapshot {
+            let record: [String: Any] = [
+                "Name": "QA AirPods Pro", "Accessory Category": "Audio Battery Case",
+                "Transport Type": "Bluetooth LE", "Part Identifier": "Case",
+                "Current Capacity": 64, "Is Present": present, "Is Charging": charging
+            ]
+            let data = try PropertyListSerialization.data(fromPropertyList: record, format: .xml, options: 0)
+            return try AirPodsPMSetParser.snapshot(from: data, bluetooth: inventory, queriedAt: Date())
+        }
+        let pluggedIn = try snapshot(charging: true, present: true)
+        #expect(!pluggedIn.isConnected && pluggedIn.hasBatteryReport)
+        #expect(pluggedIn.caseBattery == AirPodsPart(level: 64, isCharging: true))
+        let unplugged = try snapshot(charging: false, present: true)
+        #expect(unplugged.caseBattery == AirPodsPart(level: 64, isCharging: false))
+        let removed = try snapshot(charging: false, present: false)
+        #expect(!removed.hasBatteryReport)
+        #expect(!AirPodsPMSetParser.unavailableSnapshot(bluetooth: inventory).hasBatteryReport)
+    }
+
+    @Test("Combined earbud report keeps the system percentage and separate part details")
+    func combinedEarbuds() throws {
+        let record: [String: Any] = [
+            "Name": "QA AirPods Pro", "Group Identifier": "pair", "Part Identifier": "Combined",
+            "Current Capacity": 77, "Is Charging": true, "Combined Parts": [
+                ["Part Identifier": "Left", "Current Capacity": 77, "Is Charging": true],
+                ["Part Identifier": "Right", "Current Capacity": 80, "Is Charging": false]
+            ]
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: record, format: .xml, options: 0)
+        let snapshot = try AirPodsPMSetParser.snapshot(from: data, bluetooth: .unavailable, queriedAt: Date())
+        #expect(snapshot.combined == AirPodsPart(level: 77, isCharging: true))
+        #expect(snapshot.right == AirPodsPart(level: 80, isCharging: false))
+        #expect(!snapshot.caseBattery.hasReading)
+    }
+
     @Test("Malformed pmset output is rejected")
     func rejectsMalformedPropertyList() {
         let error = parsingError(for: Data("<?xml><plist><dict>".utf8))

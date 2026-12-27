@@ -7,6 +7,8 @@ struct TodoCard: View {
     let requestAccess: () -> Void
     let add: (String) -> Void
     let complete: (String) -> Void
+    var editingChanged: (Bool) -> Void = { _ in }
+    var rowHeight: CGFloat = 32
 
     @State private var isAdding = false
     @State private var draftTitle = ""
@@ -14,60 +16,62 @@ struct TodoCard: View {
     @FocusState private var isTitleFocused: Bool
 
     var body: some View {
-        GlassCard(height: 172) {
-            VStack(alignment: .leading, spacing: 10) {
-                header
+        VStack(alignment: .leading, spacing: 7) {
+            header
 
-                switch snapshot.access {
-                case .notDetermined:
-                    if hasVisibleDraft {
-                        failedAdditionContent(
-                            message: snapshot.message ?? "连接提醒事项后才能添加待办"
-                        )
-                    } else {
-                        permissionContent(
-                            message: snapshot.message ?? "连接提醒事项后显示待办",
-                            showsButton: true
-                        )
-                    }
-                case .denied:
-                    if hasVisibleDraft {
-                        failedAdditionContent(
-                            message: snapshot.message ?? "请在系统设置中允许提醒事项访问"
-                        )
-                    } else {
-                        permissionContent(
-                            message: snapshot.message ?? "请在系统设置中允许提醒事项访问",
-                            showsButton: false
-                        )
-                    }
-                case .restricted:
-                    if hasVisibleDraft {
-                        failedAdditionContent(
-                            message: snapshot.message ?? "系统限制了提醒事项访问"
-                        )
-                    } else {
-                        permissionContent(
-                            message: snapshot.message ?? "系统限制了提醒事项访问",
-                            showsButton: false
-                        )
-                    }
-                case .unavailable:
-                    if hasVisibleDraft {
-                        failedAdditionContent(
-                            message: snapshot.message ?? "提醒事项操作失败"
-                        )
-                    } else {
-                        permissionContent(
-                            message: snapshot.message ?? "提醒事项暂不可用",
-                            showsButton: false
-                        )
-                    }
-                case .authorized:
-                    authorizedContent
+            switch snapshot.access {
+            case .notDetermined:
+                if hasVisibleDraft {
+                    failedAdditionContent(
+                        message: snapshot.message ?? "连接提醒事项后才能添加待办"
+                    )
+                } else {
+                    permissionContent(
+                        message: snapshot.message ?? "连接提醒事项后显示待办",
+                        showsButton: true
+                    )
                 }
+            case .denied:
+                if hasVisibleDraft {
+                    failedAdditionContent(
+                        message: snapshot.message ?? "请在系统设置中允许提醒事项访问"
+                    )
+                } else {
+                    permissionContent(
+                        message: snapshot.message ?? "请在系统设置中允许提醒事项访问",
+                        showsButton: false
+                    )
+                }
+            case .restricted:
+                if hasVisibleDraft {
+                    failedAdditionContent(
+                        message: snapshot.message ?? "系统限制了提醒事项访问"
+                    )
+                } else {
+                    permissionContent(
+                        message: snapshot.message ?? "系统限制了提醒事项访问",
+                        showsButton: false
+                    )
+                }
+            case .unavailable:
+                if hasVisibleDraft {
+                    failedAdditionContent(
+                        message: snapshot.message ?? "提醒事项操作失败"
+                    )
+                } else {
+                    permissionContent(
+                        message: snapshot.message ?? "提醒事项暂不可用",
+                        showsButton: false
+                    )
+                }
+            case .authorized:
+                authorizedContent
             }
         }
+        .padding(.top, 13)
+        .padding(.bottom, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onChange(of: isAdding) { _, adding in editingChanged(adding) }
         .onChange(of: isWorking) { wasWorking, isWorking in
             guard wasWorking, !isWorking else { return }
             finishPendingAddition()
@@ -76,34 +80,34 @@ struct TodoCard: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Image(systemName: "checkmark.circle")
-                .foregroundStyle(.secondary)
+            Image(systemName: "checklist")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.edisonBlue)
             Text("待办事项")
-                .font(.title3.weight(.medium))
+                .font(.system(size: 15, weight: .semibold))
+            if snapshot.access == .authorized {
+                Text("\(snapshot.totalIncomplete)")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(Color.panelSecondary)
+                    .padding(.horizontal, 6)
+                    .frame(minWidth: 20, minHeight: 20)
+                    .background(.primary.opacity(0.065), in: Capsule())
+                    .accessibilityLabel("\(snapshot.totalIncomplete) 项")
+            }
             Spacer()
             if snapshot.access == .authorized {
-                Text("\(snapshot.totalIncomplete) 项")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                Button {
-                    withAnimation(.easeOut(duration: 0.16)) {
-                        isAdding.toggle()
-                    }
+                PanelIconButton(name: isAdding ? "取消新建" : "新建待办", filled: true, action: {
+                    isAdding.toggle()
                     if isAdding {
                         isTitleFocused = true
                     } else {
                         draftTitle = ""
                     }
-                } label: {
-                    Image(systemName: isAdding ? "xmark.circle.fill" : "plus.circle.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                        .symbolRenderingMode(.hierarchical)
-                        .frame(width: 24, height: 24)
+                }) {
+                    Image(systemName: isAdding ? "xmark" : "plus")
+                        .fontWeight(.semibold)
                 }
-                .buttonStyle(.plain)
                 .disabled(isWorking || pendingAddition != nil)
-                .help(isAdding ? "取消新建" : "新建待办")
             } else if isWorking {
                 ProgressView()
                     .controlSize(.small)
@@ -134,8 +138,9 @@ struct TodoCard: View {
     private var authorizedContent: some View {
         if snapshot.items.isEmpty && !isAdding && operationErrorMessage == nil {
             HStack(spacing: 8) {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                Image(systemName: "checkmark.circle")
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(Color.edisonTeal)
                 Text("暂时没有待办事项")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -159,13 +164,17 @@ struct TodoCard: View {
                     additionEditor
                 }
 
-                ForEach(Array(snapshot.items.prefix(
-                    isAdding || operationErrorMessage != nil ? 2 : 3
-                ))) { item in
-                    TodoRow(item: item, isWorking: isWorking) {
-                        complete(item.id)
+                ScrollView(.vertical) {
+                    LazyVStack(spacing: 0) {
+                        ForEach(snapshot.items) { item in
+                            TodoRow(item: item, isWorking: isWorking, height: rowHeight) {
+                                complete(item.id)
+                            }
+                        }
                     }
+                    .frame(maxWidth: .infinity)
                 }
+                .scrollIndicators(.visible)
             }
         }
     }
@@ -187,6 +196,7 @@ struct TodoCard: View {
             }
             .buttonStyle(.plain)
             .disabled(trimmedDraft.isEmpty || isWorking || pendingAddition != nil)
+            .accessibilityLabel("添加")
             .help("添加")
         }
     }
@@ -266,30 +276,35 @@ struct TodoCard: View {
 private struct TodoRow: View {
     let item: TodoItem
     let isWorking: Bool
+    let height: CGFloat
     let complete: () -> Void
+    @State private var hovering = false
 
     var body: some View {
         Button(action: complete) {
             HStack(spacing: 9) {
-                Image(systemName: "circle")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.secondary)
+                Image(systemName: hovering ? "checkmark.circle" : "circle")
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(hovering ? Color.edisonBlue : Color.panelSecondary.opacity(0.70))
                 Text(item.title)
-                    .font(.subheadline)
+                    .font(.system(size: 13))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 if let label = todoDueText(item) {
                     Text(label)
-                        .font(.caption.monospacedDigit())
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
                         .foregroundStyle(todoDueColor(item))
+                        .fixedSize()
                 }
             }
+            .frame(height: height)
+            .padding(.trailing, 4)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(isWorking)
-        .frame(maxWidth: .infinity, minHeight: 20)
+        .onHover { hovering = $0 }
         .help("完成“\(item.title)”")
     }
 }
@@ -322,7 +337,7 @@ private func todoDueText(_ item: TodoItem) -> String? {
 private func todoDueColor(_ item: TodoItem) -> Color {
     if item.isOverdue() { return .red }
     if let dueDate = item.dueDate, Calendar.current.isDateInToday(dueDate) {
-        return .orange
+        return .edisonBlue
     }
-    return .secondary
+    return .panelSecondary
 }

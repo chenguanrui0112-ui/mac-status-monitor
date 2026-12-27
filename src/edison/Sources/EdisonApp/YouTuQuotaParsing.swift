@@ -23,6 +23,24 @@ struct YouTuQuotaRow: Decodable, Equatable, Sendable {
 }
 
 enum YouTuQuotaParser {
+    static func parseHeader(_ header: String, readAt: Date) throws -> YouTuQuotaSnapshot {
+        var values: [String: Int64] = [:]
+        for field in header.split(separator: ";") {
+            let pair = field.split(separator: "=", maxSplits: 1)
+            guard pair.count == 2 else { continue }
+            let key = pair[0].trimmingCharacters(in: .whitespaces).lowercased()
+            if let value = Int64(pair[1].trimmingCharacters(in: .whitespaces)) {
+                values[key] = value
+            }
+        }
+        guard let upload = values["upload"], let download = values["download"],
+              let total = values["total"] else { throw YouTuQuotaParsingError.invalidPayload }
+        let row: [String: Any] = ["upload": upload, "download": download, "total": total,
+                                  "expire": values["expire"] as Any? ?? NSNull(),
+                                  "last_update": Int64(readAt.timeIntervalSince1970)]
+        return try parse(JSONSerialization.data(withJSONObject: [row]), readAt: readAt)
+    }
+
     static func parse(_ data: Data, readAt: Date) throws -> YouTuQuotaSnapshot {
         let rows: [YouTuQuotaRow]
         do {

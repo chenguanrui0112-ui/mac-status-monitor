@@ -103,7 +103,7 @@ actor TodoProvider {
             let items = fetchedItems.sorted(by: comesBefore)
 
             let snapshot = TodoSnapshot(
-                items: Array(items.prefix(3)),
+                items: items,
                 totalIncomplete: items.count,
                 access: .authorized,
                 updatedAt: Date(),

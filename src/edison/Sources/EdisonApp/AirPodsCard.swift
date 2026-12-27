@@ -1,109 +1,72 @@
 import AppKit
 import SwiftUI
 
-struct AirPodsCard: View {
+struct AirPodsBatteryStrip: View {
     let snapshot: AirPodsSnapshot
 
     var body: some View {
-        GlassCard(height: 172) {
-            VStack(alignment: .leading, spacing: 11) {
-                CardHeader(
-                    icon: "airpodspro",
-                    title: "AirPods",
-                    trailing: snapshot.isConnected ? "已连接" : "未连接"
-                )
-                Text(snapshot.name)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-
-                if snapshot.isConnected {
-                    HStack(spacing: 12) {
-                        AirPodsPartView(kind: .left, part: snapshot.left)
-                        AirPodsPartView(kind: .right, part: snapshot.right)
-                        AirPodsPartView(kind: .case, part: snapshot.caseBattery)
-                    }
-                    .padding(.top, 16)
-                } else {
-                    HStack(spacing: 8) {
-                        Image(systemName: "airpodspro")
-                            .font(.title2)
-                            .foregroundStyle(.secondary)
-                        Text("未连接")
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
-                    }
+        HStack(spacing: 8) {
+            if snapshot.combined.hasReading {
+                AirPodsPartView(label: "AirPods", part: snapshot.combined)
+                    .help(earbudDetails)
+            } else {
+                if snapshot.left.hasReading {
+                    AirPodsPartView(resource: "airpodspro-left", label: "左耳", part: snapshot.left)
+                }
+                if snapshot.right.hasReading {
+                    AirPodsPartView(resource: "airpodspro-right", label: "右耳", part: snapshot.right)
                 }
             }
+            if snapshot.caseBattery.hasReading {
+                AirPodsPartView(resource: "airpodspro-case", label: "充电盒", part: snapshot.caseBattery)
+                    .help("充电盒")
+            }
         }
+        .fixedSize()
+    }
+
+    private var earbudDetails: String {
+        let details = [("左耳", snapshot.left), ("右耳", snapshot.right)].compactMap { label, part in
+            part.level.map { "\(label) \($0)%" + (part.isCharging == true ? " 充电中" : "") }
+        }
+        return details.isEmpty ? snapshot.name : details.joined(separator: " · ")
     }
 }
 
 private struct AirPodsPartView: View {
-    enum Kind: Equatable {
-        case left, right, `case`
-    }
-
-    let kind: Kind
+    var resource: String? = nil
+    let label: String
     let part: AirPodsPart
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 3) {
-                AirPodsOfficialIcon(kind: kind)
-                    .frame(width: 24, height: 24)
-                if part.isCharging == true {
-                    Image(systemName: "bolt.fill")
-                        .font(.system(size: 8))
-                        .foregroundStyle(.green)
+        HStack(spacing: 2) {
+            Group {
+                if let resource {
+                    AirPodsAssetIcon(resourceName: resource)
+                } else {
+                    Image(systemName: "airpodspro")
+                        .resizable()
+                        .scaledToFit()
+                        .foregroundStyle(Color.panelSecondary)
                 }
-                Spacer(minLength: 2)
-                Text(part.level.map { "\($0)%" } ?? "—")
-                    .font(.caption.monospacedDigit())
             }
-            AirPodsBatteryBar(level: part.level)
+            .frame(width: 17, height: 17)
+            Text(part.level.map { "\($0)%" } ?? "—")
+                .font(.system(size: 12, weight: .medium).monospacedDigit())
+            if part.isCharging == true {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 8))
+                    .foregroundStyle(.green)
+            }
         }
-        .frame(maxWidth: .infinity)
-    }
-}
-
-private struct AirPodsBatteryBar: View {
-    let level: Int?
-
-    var body: some View {
-        GeometryReader { proxy in
-            let fraction = CGFloat(min(max(level ?? 0, 0), 100)) / 100
-            Capsule()
-                .fill(.primary.opacity(0.10))
-                .overlay(alignment: .leading) {
-                    Capsule()
-                        .fill(.green)
-                        .frame(width: proxy.size.width * fraction)
-                }
-        }
-        .frame(height: 10)
-        .opacity(level == nil ? 0.28 : 1)
-    }
-}
-
-private struct AirPodsOfficialIcon: View {
-    let kind: AirPodsPartView.Kind
-
-    var body: some View {
-        switch kind {
-        case .left, .right:
-            AirPodsAssetIcon(
-                resourceName: kind == .left ? "airpodspro-left" : "airpodspro-right"
-            )
-        case .case:
-            AirPodsAssetIcon(resourceName: "airpodspro-case")
-        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue((part.level.map { "\($0)%" } ?? "电量未知") + (part.isCharging == true ? "，充电中" : ""))
     }
 }
 
 private struct AirPodsAssetIcon: View {
     let resourceName: String
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         if let image = bundledImage {
@@ -111,12 +74,12 @@ private struct AirPodsAssetIcon: View {
                 .renderingMode(.template)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .foregroundStyle(iconColor)
+                .foregroundStyle(Color.panelSecondary)
         } else {
             Image(systemName: "questionmark.app")
                 .resizable()
                 .scaledToFit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.panelSecondary)
         }
     }
 
@@ -130,9 +93,5 @@ private struct AirPodsAssetIcon: View {
         }
         image.isTemplate = true
         return image
-    }
-
-    private var iconColor: Color {
-        colorScheme == .dark ? Color.white.opacity(0.72) : Color.black.opacity(0.58)
     }
 }

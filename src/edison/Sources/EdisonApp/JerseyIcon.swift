@@ -1,14 +1,6 @@
 import AppKit
 import SwiftUI
 
-struct JerseyMenuBarIcon: View {
-    var body: some View {
-        Image(nsImage: EdisonImages.menuBarMark)
-            .frame(width: 22, height: 18)
-            .fixedSize()
-    }
-}
-
 struct EdisonMarkView: View {
     var useWhite: Bool = false
 

@@ -5,7 +5,19 @@ final class CodexQuotaProvider: @unchecked Sendable {
     private let lock = NSLock()
     private var activeQuery: CodexQuotaQuery?
 
+    static var isInstalled: Bool { CodexQuotaQuery.executable != nil }
+
     func snapshot() async -> CodexQuotaSnapshot {
+        await perform { $0.run() }
+    }
+
+    // Use a separate query only while the detail view is open. A slow or unsupported
+    // history request must never delay quota readings or cancel their process.
+    static func tokenUsage() async -> Data? {
+        await CodexQuotaProvider().perform { $0.readUsage() }
+    }
+
+    private func perform<T: Sendable>(_ work: @escaping @Sendable (CodexQuotaQuery) -> T) async -> T {
         let query = CodexQuotaQuery()
         withLock {
             activeQuery?.cancel()
@@ -15,7 +27,7 @@ final class CodexQuotaProvider: @unchecked Sendable {
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .utility).async { [weak self] in
-                    let result = query.run()
+                    let result = work(query)
                     self?.clear(query)
                     continuation.resume(returning: result)
                 }
@@ -41,12 +53,18 @@ final class CodexQuotaProvider: @unchecked Sendable {
 }
 
 private final class CodexQuotaQuery: @unchecked Sendable {
-    private let candidates = [
+    private static let candidates = [
+        "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+        "/Applications/Codex.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
         "/Applications/ChatGPT.app/Contents/Resources/codex",
         "/Applications/Codex.app/Contents/Resources/codex",
         "/opt/homebrew/bin/codex",
         "/usr/local/bin/codex"
     ]
+    static var executable: String? {
+        candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) })
+    }
+
     private let stateLock = NSLock()
     private var isCancelled = false
     private weak var runningProcess: Process?
@@ -68,15 +86,71 @@ private final class CodexQuotaQuery: @unchecked Sendable {
         }
     }
 
+    private enum QueryError: Error { case missingClient, initialization, cancelled }
+
+    func readUsage() -> Data? {
+        try? withServer { input, collector, deadline in
+            try send(["method": "account/usage/read", "id": 3], to: input)
+            guard let reply = collector.response(id: 3, deadline: deadline),
+                  reply["error"] == nil, let result = reply["result"] as? [String: Any] else { return nil }
+            return try JSONSerialization.data(withJSONObject: result)
+        }
+    }
+
     func run() -> CodexQuotaSnapshot {
-        guard !cancelled else {
-            return CodexQuotaSnapshot(message: "刷新已取消")
+        do {
+            return try withServer { input, collector, deadline in
+                try send(
+                    [
+                        "method": "account/read",
+                        "id": 1,
+                        "params": ["refreshToken": false]
+                    ],
+                    to: input
+                )
+
+                guard let accountResponse = collector.response(id: 1, deadline: deadline),
+                      accountResponse["error"] == nil else {
+                    if cancelled { return CodexQuotaSnapshot(message: "刷新已取消") }
+                    return CodexQuotaSnapshot(message: "无法读取 Codex 登录状态")
+                }
+                guard hasChatGPTAccount(accountResponse) else {
+                    return CodexQuotaSnapshot(message: "请先登录 Codex", disconnected: true)
+                }
+
+                try send(
+                    ["method": "account/rateLimits/read", "id": 2],
+                    to: input
+                )
+
+                guard let limitsResponse = collector.response(id: 2, deadline: deadline),
+                      limitsResponse["error"] == nil else {
+                    if cancelled { return CodexQuotaSnapshot(message: "刷新已取消") }
+                    return CodexQuotaSnapshot(message: "Codex 用量暂不可用")
+                }
+
+                let windows = CodexRateLimitParser().parse(limitsResponse)
+                guard !windows.isEmpty else {
+                    return CodexQuotaSnapshot(message: "账号未返回额度窗口")
+                }
+                return CodexQuotaSnapshot(
+                    windows: windows,
+                    updatedAt: Date(),
+                    message: nil
+                )
+            }
+        } catch QueryError.missingClient {
+            return CodexQuotaSnapshot(message: "未找到 Codex", disconnected: true)
+        } catch QueryError.initialization {
+            return CodexQuotaSnapshot(message: "Codex 服务初始化失败")
+        } catch {
+            return CodexQuotaSnapshot(message: cancelled ? "刷新已取消" : "无法连接 Codex")
         }
-        guard let executable = candidates.first(where: {
-            FileManager.default.isExecutableFile(atPath: $0)
-        }) else {
-            return CodexQuotaSnapshot(message: "未找到 Codex")
-        }
+    }
+
+    private func withServer<T>(_ body: (FileHandle, JSONLineCollector, DispatchTime) throws -> T) throws -> T {
+        guard !cancelled else { throw QueryError.cancelled }
+        guard let executable = Self.executable else { throw QueryError.missingClient }
 
         let process = Process()
         let input = Pipe()
@@ -102,7 +176,7 @@ private final class CodexQuotaQuery: @unchecked Sendable {
 
         guard shouldStart else {
             collector.abort()
-            return CodexQuotaSnapshot(message: "刷新已取消")
+            throw QueryError.cancelled
         }
 
         output.fileHandleForReading.readabilityHandler = { handle in
@@ -129,71 +203,30 @@ private final class CodexQuotaQuery: @unchecked Sendable {
             stateLock.unlock()
         }
 
-        do {
-            try process.run()
-            try send(
-                [
-                    "method": "initialize",
-                    "id": 0,
-                    "params": [
-                        "clientInfo": [
-                            "name": "edison_mac_status",
-                            "title": "edison",
-                            "version": AppVersion.current.clientVersion
-                        ]
+        try process.run()
+        try send(
+            [
+                "method": "initialize",
+                "id": 0,
+                "params": [
+                    "clientInfo": [
+                        "name": "edison_mac_status",
+                        "title": "edison",
+                        "version": AppVersion.current.clientVersion
                     ]
-                ],
-                to: input.fileHandleForWriting
-            )
+                ]
+            ],
+            to: input.fileHandleForWriting
+        )
 
-            guard let initialization = collector.response(id: 0, deadline: deadline),
-                  initialization["error"] == nil else {
-                if cancelled { return CodexQuotaSnapshot(message: "刷新已取消") }
-                return CodexQuotaSnapshot(message: "Codex 服务初始化失败")
-            }
-
-            try send(["method": "initialized", "params": [:]], to: input.fileHandleForWriting)
-            try send(
-                [
-                    "method": "account/read",
-                    "id": 1,
-                    "params": ["refreshToken": false]
-                ],
-                to: input.fileHandleForWriting
-            )
-
-            guard let accountResponse = collector.response(id: 1, deadline: deadline),
-                  accountResponse["error"] == nil else {
-                if cancelled { return CodexQuotaSnapshot(message: "刷新已取消") }
-                return CodexQuotaSnapshot(message: "无法读取 Codex 登录状态")
-            }
-            guard hasChatGPTAccount(accountResponse) else {
-                return CodexQuotaSnapshot(message: "请先登录 Codex")
-            }
-
-            try send(
-                ["method": "account/rateLimits/read", "id": 2],
-                to: input.fileHandleForWriting
-            )
-
-            guard let limitsResponse = collector.response(id: 2, deadline: deadline),
-                  limitsResponse["error"] == nil else {
-                if cancelled { return CodexQuotaSnapshot(message: "刷新已取消") }
-                return CodexQuotaSnapshot(message: "Codex 用量暂不可用")
-            }
-
-            let windows = CodexRateLimitParser().parse(limitsResponse)
-            guard !windows.isEmpty else {
-                return CodexQuotaSnapshot(message: "账号未返回额度窗口")
-            }
-            return CodexQuotaSnapshot(
-                windows: windows,
-                updatedAt: Date(),
-                message: nil
-            )
-        } catch {
-            return CodexQuotaSnapshot(message: "无法连接 Codex")
+        guard let initialization = collector.response(id: 0, deadline: deadline),
+              initialization["error"] == nil else {
+            if cancelled { throw QueryError.cancelled }
+            throw QueryError.initialization
         }
+
+        try send(["method": "initialized", "params": [:]], to: input.fileHandleForWriting)
+        return try body(input.fileHandleForWriting, collector, deadline)
     }
 
     private var cancelled: Bool {
@@ -292,6 +325,8 @@ struct CodexRateLimitParser {
             let fallbackTitle = (bucket["limitName"] as? String)?.trimmingCharacters(
                 in: .whitespacesAndNewlines
             )
+            let separatePool = buckets.count > 1 && bucketIdentifier.lowercased() != "codex"
+            let poolName = fallbackTitle.flatMap { $0.isEmpty ? nil : $0 } ?? bucketIdentifier
             for key in ["primary", "secondary"] {
                 guard let value = bucket[key] as? [String: Any],
                       let used = number(value["usedPercent"]) else {
@@ -310,7 +345,8 @@ struct CodexRateLimitParser {
                         title: title(for: duration, fallback: fallbackTitle),
                         durationMinutes: duration,
                         remainingPercent: min(100, max(0, 100 - used)),
-                        resetsAt: resetDate
+                        resetsAt: resetDate,
+                        pool: separatePool && duration > 0 ? poolName : nil
                     )
                 )
             }

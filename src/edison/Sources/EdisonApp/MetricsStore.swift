@@ -4,6 +4,8 @@ import SwiftUI
 struct MetricsViewState: Sendable {
     var cpu = CPUMetrics()
     var gpu = GPUMetrics()
+    var memory: MemoryMetrics?
+    var memoryHistory: [MetricPoint] = []
     var temperature = TemperatureMetrics(celsius: nil)
     var uptime: TimeInterval = 0
     var cpuHistory: [MetricPoint] = []
@@ -28,6 +30,13 @@ final class MetricsStore: ObservableObject {
         var next = state
         next.cpu = snapshot.cpu
         next.gpu = snapshot.gpu
+        next.memory = snapshot.memory
+        if let memory = snapshot.memory {
+            next.memoryHistory.append(MetricPoint(date: date, primary: memory.usedPercent, secondary: 0, tertiary: 0))
+            if next.memoryHistory.count > 60 {
+                next.memoryHistory.removeFirst()
+            }
+        }
         next.temperature = snapshot.temperature
         next.uptime = snapshot.uptime
         next.cpuHistory.append(

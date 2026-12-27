@@ -47,5 +47,5 @@ jobs:
       - name: Compile diagnostic probes
         run: sh src/edison/Scripts/check-probes.sh
 
-      - name: Build release executable
-        run: swift build --package-path src/edison --configuration release
+      - name: Package and verify the release app
+        run: ./src/edison/Scripts/build-app.sh

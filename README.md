@@ -1,99 +1,89 @@
-<p align="center">
-  <img src="src/edison/Resources/AppIcon.svg" width="112" alt="edison 应用图标">
-</p>
-
-<h1 align="center">edison</h1>
-
-<p align="center">
-  把 Mac 的关键状态、AirPods、待办与额度安静地收进菜单栏。
-</p>
+<h1 align="center">
+  <img src="src/edison/Resources/AppIcon.png" width="96" alt="">
+  <br>edison
+</h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/macOS-26%2B-111111?logo=apple&logoColor=white" alt="macOS 26+">
-  <img src="https://img.shields.io/badge/Apple%20Silicon-arm64-333333" alt="Apple Silicon arm64">
-  <img src="https://img.shields.io/badge/Swift-6.2%20verified-F05138?logo=swift&logoColor=white" alt="Swift 6.2 verified">
+  从菜单栏到桌面，随时查看 Mac 负载、电量和 AI 额度。
 </p>
 
 <p align="center">
-  <img src="assets/dashboard-preview.svg" width="700" alt="edison 状态面板结构示意图">
+  <a href="#安装">安装</a> · <a href="docs/guide.md">使用指南</a> · <a href="docs/privacy.md">数据与权限</a> · <a href="#开发与验证">开发</a>
 </p>
 
-<p align="center"><sub>界面结构示意 · 数据为合成示例 · 原生 SwiftUI · 菜单栏常驻</sub></p>
-
-## 一眼看懂
-
-| 系统状态 | 个人效率 | 本机集成 |
-| --- | --- | --- |
-| CPU 实时占用与一分钟曲线 | macOS 提醒事项 | AirPods Pro 左耳、右耳与充电盒电量 |
-| GPU 利用率、渲染与 Tiler | Codex 剩余额度与重置时间 | YouTu 本地缓存中的剩余流量与到期日 |
-| 芯片温度、热状态与开机时长 | 快速新建、查看和完成待办 | 登录后自动启动，不占用 Dock |
-
-## 为什么做成这样
-
-- **只在需要时工作**：面板打开后以每秒一次刷新系统指标；面板关闭时仅保留每 5 秒一次的低频 CPU/GPU 历史采样，进入设置页或 Mac 睡眠时暂停。AirPods、Codex、YouTu 与提醒事项只在面板打开时查询。
-- **信息密度刚刚好**：两列玻璃卡片把最常看的信息放在一个 700 pt 宽的面板里，浅色与深色模式均可直接阅读。
-- **失败时不闪空白**：Codex、YouTu 与提醒事项的临时读取失败会保留最近一次成功结果，并明确标记数据状态。
-- **本机优先**：edison 不包含遥测或自建 HTTP 客户端；系统状态、提醒事项与额度信息均通过本机接口、进程或缓存取得。
-
-应用图标使用 `10` 号球衣作为个人化标识，致敬梅西；菜单栏则使用更适合小尺寸显示的自定义单色标记。点击菜单栏图标打开面板，应用不会出现在 Dock 中。
+<p align="center">
+  <img src="assets/dashboard-glass/panels.png" width="800" alt="左边是 edison 菜单栏面板，右边是自动隐藏的侧边栏，均显示系统曲线、电池、额度与待办">
+  <br><sub>菜单栏面板与侧边栏 · 示例数据 · <a href="assets/dashboard-glass/light.png">浅色</a> / <a href="assets/dashboard-glass/dark.png">深色</a></sub>
+</p>
 
 ## 安装
 
-目前仓库不提供经过公证的预构建安装包。请在 **macOS 26 或更高版本的 Apple Silicon Mac** 上从源码构建：
+适用于搭载 **Apple 芯片**、运行 **macOS 26 或更新版本** 的 Mac。构建前请安装带有 macOS 26 或更新 SDK 的 Xcode 或 Command Line Tools。
 
 ```sh
 git clone https://github.com/chenguanrui0112-ui/mac-status-monitor.git
 cd mac-status-monitor
 ./src/edison/Scripts/build-app.sh
+open -R outputs/edison.app
 ```
 
-构建完成后，应用位于 `outputs/edison.app`。将它拖入“应用程序”文件夹，再在 Finder 中右键选择“打开”。脚本生成的是供本机使用的 ad-hoc 签名应用，并非 Apple 公证发行版。
+在 Finder 里把选中的 `edison.app` 拖入「应用程序」，双击打开。脚本生成的是本机签名（ad hoc）应用，仓库暂未提供 Apple 公证安装包。
 
-> 当前只针对 **Apple M5 MacBook Air + macOS 26** 完成实机验证，不对其他机型作兼容承诺。数值温度依赖 IOHID 传感器，GPU 与 AirPods 也受硬件和系统版本影响；读取失败时会降级为系统热状态或“暂不可用”。
+- **看系统负载**　点菜单栏的 edison 图标，悬停在 CPU、GPU 或内存曲线上查看采样值。点右上角电量可查看功耗与电池状态。
+- **随时调出侧边栏**　按 <kbd>⌃ Control</kbd> + <kbd>⌥ Option</kbd> + <kbd>E</kbd>，或把指针停在屏幕右边缘中段。点图钉可保持展开。
+- **选择桌面卡片**　首次启动只显示系统资源。点菜单栏面板的齿轮，进入「桌面小组件」，勾选需要的卡片。它们由 edison 管理，退出应用后会一起关闭。
+
+## 六张桌面卡片
+
+<p align="center">
+  <img src="assets/widgets/six-public.png" width="768" alt="天气预报、待办与久坐、系统资源、电池与耳机、屏幕使用时间、工具额度，按两列三行排列">
+  <br><sub>SwiftUI 离屏演示使用合成数据。菜单、滚动列表和玻璃背景为静态示意。</sub>
+</p>
+
+拖动上沿移动卡片，右键可锁定位置。默认外观会随桌面焦点在彩色与单色间切换。也可以在设置里固定一种外观。
+
+| 卡片 | 常用操作 |
+| --- | --- |
+| 天气 | 点地名选择城市，或跟随当前位置查看未来六小时的预报。 |
+| 待办与久坐 | 新建或完成提醒事项。点「拉伸」重新开始 45 分钟计时。 |
+| 系统资源 | 查看 CPU、GPU、内存、温度和开机时长。 |
+| 电池与耳机 | 查看 Mac 电量、功耗和系统上报的 AirPods 电量。 |
+| 屏幕使用时间 | 在 iPhone、全部设备、其他设备和这台 Mac 之间切换。 |
+| 工具额度 | 看 Codex、Gemini 和 YouTu 的剩余额度，悬停查看重置时间，点击刷新。 |
+
+在菜单栏面板里点 [Codex](assets/ai-quota/codex.png) 或 [Gemini](assets/ai-quota/gemini.png) 图标，还能查看 7、30 或 90 天的 Token 趋势。两者分别使用本机 Codex 客户端和 Antigravity CLI，具体统计范围见[用量说明](docs/guide.md#工具额度和用量历史)。
 
 ## 数据与权限
 
-| 功能 | 数据来源 | 何时读取 |
-| --- | --- | --- |
-| CPU / GPU / 温度 | macOS Mach、IOKit 与系统热状态 | 仅状态面板可见时 |
-| AirPods | `pmset` 与蓝牙系统信息 | 面板打开时低频刷新，并短时缓存蓝牙清单 |
-| 待办事项 | EventKit / macOS 提醒事项 | 打开面板、新建或完成待办后 |
-| Codex 额度 | 本机 Codex App Server | 打开面板或手动刷新时；本机客户端可能联网 |
-| YouTu 额度 | YouTu 本地 SQLite 缓存 | 打开面板或手动刷新时 |
-| 登录启动 | `SMAppService` | 首次打开面板时尝试注册，之后可在设置中控制 |
+- **系统状态**可以直接查看，无需完全磁盘访问权限。首次运行会请求久坐通知权限，首次打开菜单栏面板会尝试注册登录启动项，可在设置中关闭。
+- **屏幕使用时间**需要完全磁盘访问权限来读取受保护的本机记录。此权限覆盖的文件远多于统计所需，其他五张卡片都可以在未授权时使用。iPhone 还需要开启「在设备之间共享」，数据可能延迟。[查看配置步骤](docs/guide.md#配置跨设备使用时间)
+- **天气、工具额度与 App Store 图标查询**会用到网络，图标查询可以关闭。提醒事项、蓝牙和位置按功能请求权限。完整的数据来源、缓存期限及第三方许可见[数据与权限](docs/privacy.md)。
 
-第一次连接待办事项时，macOS 会请求“提醒事项”权限；AirPods 状态读取也可能触发蓝牙权限提示。Codex 与 YouTu 卡片需要本机已有对应客户端及可读取的数据；Codex 会复用本机客户端的登录状态。YouTu 的刷新只会重新读取本地缓存，不代表强制联网更新。
+温度、GPU、耳机和电池读数受硬件与系统版本影响。屏幕使用时间依赖 Biome 内部格式，「立即充满电」使用私有 PowerUI 接口，系统更新可能影响这两项功能。
 
 ## 开发与验证
 
 ```sh
-# 单元测试
 swift test --package-path src/edison
-
-# 编译独立诊断探针
 sh src/edison/Scripts/check-probes.sh
-
-# Release 构建
-swift build --package-path src/edison --configuration release
+./src/edison/Scripts/build-app.sh
 ```
 
-如果只安装了 Xcode Command Line Tools，且 `xcrun --find xctest` 找不到测试宿主，可改用：
+<details>
+<summary>同步目录签名报错或找不到测试宿主</summary>
+
+如果测试在同步目录中报 `resource fork, Finder information, or similar detritus not allowed`，可在当前支持原生构建模式的 Swift 工具链中运行下列命令。
+
+```sh
+swift test --build-system native --package-path src/edison
+```
+
+如果只安装了 Command Line Tools，且 `xcrun --find xctest` 找不到测试宿主，可使用仓库内的 Swift Testing 脚本。
 
 ```sh
 sh src/edison/Tests/Support/swift-test-clt.sh
 ```
 
-Tag 校验工作流会检查版本元数据、运行测试、编译诊断探针并执行 Release 构建；它不会自动发布应用或上传构建产物。
+</details>
 
-## 项目结构
-
-```text
-.
-├── assets/                  # README 展示素材
-├── docs/                    # 需求、架构与开发环境记录
-├── src/edison/
-│   ├── Sources/EdisonApp/   # SwiftUI 应用与数据提供器
-│   ├── Tests/               # 解析、生命周期与并发回归测试
-│   └── Scripts/             # 构建、图标与诊断脚本
-└── .github/workflows/       # Tag / 手动校验工作流
-```
+[应用源码](src/edison/Sources/EdisonApp) · [充电支持](src/edison/Sources/ChargingSupport) · [单元测试](src/edison/Tests/EdisonAppTests) · [构建脚本](src/edison/Scripts) · [标签校验工作流](.github/workflows/validate-tag.yml)

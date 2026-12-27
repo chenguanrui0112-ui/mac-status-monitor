@@ -12,6 +12,9 @@ enum AirPodsProbe {
         let caseCharging = snapshot.caseBattery.isCharging.map { String($0) } ?? "—"
         print("name=\(snapshot.name)")
         print("connected=\(snapshot.isConnected)")
+        if snapshot.combined.hasReading {
+            print("combined=\(snapshot.combined.level.map(String.init) ?? "—") charging=\(snapshot.combined.isCharging.map(String.init) ?? "—")")
+        }
         print("left=\(leftLevel) charging=\(leftCharging)")
         print("right=\(rightLevel) charging=\(rightCharging)")
         print("case=\(caseLevel) charging=\(caseCharging)")

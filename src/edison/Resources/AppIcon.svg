@@ -1,18 +1,48 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#f7f7f7"/>
-      <stop offset="1" stop-color="#cfcfcf"/>
+    <linearGradient id="bg" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#26262a"/>
+      <stop offset="0.55" stop-color="#141416"/>
+      <stop offset="1" stop-color="#0b0b0c"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="512" cy="300" r="520" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.07"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lt" x1="512" y1="250" x2="454" y2="542" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#eeeef1"/>
+    </linearGradient>
+    <linearGradient id="ll" x1="285" y1="381" x2="512" y2="774" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#d2d2d7"/>
+      <stop offset="1" stop-color="#9c9ca2"/>
+    </linearGradient>
+    <linearGradient id="rt" x1="512" y1="250" x2="570" y2="482" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8a8a90"/>
+      <stop offset="1" stop-color="#6a6a70"/>
+    </linearGradient>
+    <linearGradient id="rl" x1="739" y1="381" x2="512" y2="774" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#48484d"/>
+      <stop offset="1" stop-color="#29292c"/>
     </linearGradient>
     <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
-      <feDropShadow dx="0" dy="28" stdDeviation="28" flood-color="#000" flood-opacity="0.24"/>
+      <feDropShadow dx="0" dy="10" stdDeviation="15" flood-color="#000" flood-opacity="0.35"/>
+    </filter>
+    <filter id="markShadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#000" flood-opacity="0.55"/>
     </filter>
   </defs>
-  <rect x="72" y="56" width="880" height="880" rx="210" fill="url(#glass)" filter="url(#shadow)"/>
-  <rect x="92" y="76" width="840" height="840" rx="192" fill="none" stroke="#fff" stroke-opacity="0.7" stroke-width="8"/>
-  <path d="M371 266 C410 352 614 352 653 266 L809 359 L872 543 L721 611 L682 516 L682 771 L342 771 L342 516 L303 611 L152 543 L215 359 Z"
-        fill="none" stroke="#171717" stroke-width="34" stroke-linejoin="round" stroke-linecap="round"/>
-  <text x="512" y="620" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif"
-        font-size="210" font-weight="750" letter-spacing="-18" fill="#171717">10</text>
-</svg>
 
+  <!-- macOS icon grid: 824 x 824 body on a 1024 canvas -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)" filter="url(#shadow)"/>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#glow)"/>
+  <rect x="101.5" y="101.5" width="821" height="821" rx="184.5" fill="none" stroke="#fff" stroke-opacity="0.10" stroke-width="3"/>
+
+  <!-- Isometric cube split by a lightning seam -->
+  <path d="M512 250 738.9 381 738.9 643 512 774 285.1 643 285.1 381Z" fill="#1a1a1c" filter="url(#markShadow)"/>
+  <path d="M512 250 285.1 381 454 542Z" fill="url(#lt)"/>
+  <path d="M285.1 381 285.1 643 512 774 570 482 454 542Z" fill="url(#ll)"/>
+  <path d="M512 250 454 542 570 482 738.9 381Z" fill="url(#rt)"/>
+  <path d="M738.9 381 570 482 512 774 738.9 643Z" fill="url(#rl)"/>
+  <path d="M512 250 454 542 570 482 512 774" fill="none" stroke="#fff" stroke-opacity="0.75" stroke-width="2.5"/>
+</svg>

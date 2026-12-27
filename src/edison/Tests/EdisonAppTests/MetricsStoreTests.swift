@@ -20,6 +20,7 @@ struct MetricsStoreTests {
                         tiler: 3,
                         isAvailable: true
                     ),
+                    memory: MemoryMetrics(used: UInt64(index), total: 100),
                     uptime: Double(index),
                     temperature: TemperatureMetrics(celsius: 42, status: .nominal)
                 ),
@@ -29,6 +30,9 @@ struct MetricsStoreTests {
 
         #expect(store.cpu.user == 64)
         #expect(store.gpu.device == 64)
+        #expect(store.state.memoryHistory.count == 60)
+        #expect(store.state.memoryHistory.first?.primary == 5)
+        #expect(store.state.memory?.usedPercent == 64)
         #expect(store.uptime == 64)
         #expect(store.cpuHistory.count == 60)
         #expect(store.gpuHistory.count == 60)
