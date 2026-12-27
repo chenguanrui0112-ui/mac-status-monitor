@@ -11,17 +11,23 @@ struct WeatherProviderTests {
                           count: Int = 14, temperature: Double = -1.6) throws -> Data {
         let epoch = Int((start ?? evening).timeIntervalSince1970)
         let midnight = epoch - (epoch + offset) % 86_400
+        let current: [String: Any] = [
+            "time": epoch, "temperature_2m": temperature, "weather_code": 0, "is_day": 0
+        ]
+        let times: [Int] = (0..<14).map { epoch + $0 * 3600 }
+        let temperatures: [Double] = (0..<count).map { Double($0) - 3.1 }
+        let codes: [Int] = [3, 1, 2, 45, 61, 71, 95] + Array(repeating: 0, count: 7)
+        let daylight: [Int] = Array(repeating: 0, count: 10) + Array(repeating: 1, count: 4)
+        let hourly: [String: Any] = [
+            "time": times, "temperature_2m": temperatures, "weather_code": codes, "is_day": daylight
+        ]
+        let daily: [String: Any] = [
+            "time": [midnight, midnight + 86_400],
+            "temperature_2m_max": [1.3, 8.7], "temperature_2m_min": [-2.8, -0.3]
+        ]
         let json: [String: Any] = [
             "timezone": zone, "utc_offset_seconds": offset,
-            "current": ["time": epoch, "temperature_2m": temperature, "weather_code": 0, "is_day": 0],
-            "hourly": [
-                "time": (0..<14).map { epoch + $0 * 3600 },
-                "temperature_2m": (0..<count).map { Double($0) - 3.1 },
-                "weather_code": [3, 1, 2, 45, 61, 71, 95] + Array(repeating: 0, count: 7),
-                "is_day": Array(repeating: 0, count: 10) + Array(repeating: 1, count: 4)
-            ],
-            "daily": ["time": [midnight, midnight + 86_400],
-                      "temperature_2m_max": [1.3, 8.7], "temperature_2m_min": [-2.8, -0.3]]
+            "current": current, "hourly": hourly, "daily": daily
         ]
         return try JSONSerialization.data(withJSONObject: json)
     }
